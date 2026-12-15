@@ -37,6 +37,7 @@ check "EM DASH" '—'
 # type: the "everything bold, one default font, crushed tracking" look. A file may opt out with a comment
 # when the face was drawn to be heavy (allui:allow-heavy) or the user asked for a font by name (allui:allow-font).
 grep -q 'allui:allow-heavy' "$file" || check "HEADING OR TEXT WEIGHT 800 OR 900 (use 300 to 600 for headlines)" 'font-(extrabold|black)|font-\[(800|900)\]|font-weight: *(800|900)|fontWeight: *["'"'"']?(800|900)'
+check "HEADING LINE-HEIGHT BELOW 1.05 (descenders touch the next line; use 1.08 to 1.2)" 'leading-none|leading-\[0?\.[0-9]+\]|line-height: *0?\.[0-9]+|lineHeight: *0?\.[0-9]+'
 check "DISPLAY TRACKING TIGHTER THAN -0.04em (letters collide)" 'tracking-tighter|letter-spacing: *-0\.(0[4-9]|[1-9])|letterSpacing: *["'"'"']?-0\.(0[4-9]|[1-9])|tracking-\[-0\.(0[4-9]|[1-9])'
 grep -q 'allui:allow-font' "$file" || check "DEFAULT FONT (choose a distinctive family: a newspaper serif, a script accent, a quirky grotesk)" '(font-family|fontFamily|googleapis|@fontsource|--font)[^;]*\b(Inter|Geist|Space.Grotesk|DM.Sans|Poppins|Montserrat|Plus.Jakarta|Instrument.Serif|Playfair.Display|Outfit|Manrope|Roboto|Open.Sans)\b|import *\{[^}]*\b(Inter|Geist|Space_Grotesk|DM_Sans|Poppins|Montserrat|Plus_Jakarta_Sans|Instrument_Serif|Playfair_Display|Outfit|Manrope|Roboto|Open_Sans)\b[^}]*\} *from *["'"'"']next/font'
 # words: the phrases that read as machine-written
