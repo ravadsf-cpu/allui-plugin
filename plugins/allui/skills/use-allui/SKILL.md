@@ -17,6 +17,12 @@ The user installed this plugin because they want their UI built from allui's rea
 6. **Install what it needs.** Each component lists its install command and dependencies. Add them to the project.
 7. **Tell the user what you used.** List each component with its page link so they can open the live preview, and name any section you wrote yourself because nothing in the catalogue fit.
 
+## Using a component well
+
+- The catalogue is React, some with Tailwind. In a React, Next.js or Vite project use the components directly. For plain HTML, port the idea: take the structure, styling and motion from the source and rewrite it as HTML, CSS and a little script. Do not skip the catalogue just because the project is plain HTML; say what you ported.
+- Judge a component by its craft (layout, type, motion, structure), not by its sample content. Placeholder copy, sample logos and stock imagery inside a component are things to replace with the user's own, not reasons to reject it. Remove any "trusted by" strip or invented logos rather than shipping them.
+- Pick pieces with craft that suit the subject: a signature background or effect scoring 80 or more often does more for a page than a ready-made hero block. Combine one such effect with your own layout and copy if no hero fits.
+
 ## Rules
 
 - Try two or three different searches before concluding that nothing fits. The catalogue only has `react` and `tailwind` components, so leave the framework filter out unless the project needs one.
