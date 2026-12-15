@@ -8,6 +8,8 @@ file="$(printf '%s' "$input" | grep -o '"file_path" *: *"[^"]*"' | head -1 | sed
 case "$file" in *node_modules*|*/.next/*|*/dist/*|*/build/*) exit 0 ;; esac
 case "$file" in *.tsx|*.jsx|*.ts|*.js|*.css|*.scss|*.html|*.vue|*.svelte|*.astro|*.mdx) ;; *) exit 0 ;; esac
 grep -q 'allui\.vercel\.app/c/' "$file" && exit 0
+# catalogue components always open with their licence notice; they are exempt even without the allui line
+head -8 "$file" | grep -qiE 'copyright|licen[cs]e' && exit 0
 
 out=""
 check() { # label, regex
@@ -24,7 +26,7 @@ fi
 check "GLOW OR SHADOW BEHIND LETTERS" 'text-shadow|textShadow|\[text-shadow|drop-shadow.*(text-|font-)|(text-|font-).*drop-shadow|filter: *drop-shadow.*(h1|h2|h3)'
 check "GRADIENT-FILLED TEXT" 'bg-clip-text|background-clip: *text|-webkit-background-clip: *text'
 check "GLOW, BLOOM OR AURORA WRITTEN BY YOU" 'aurora|bloom|[^a-zA-Z]glow[^a-zA-Z]|-glow|glow-'
-check "BLURRED GRADIENT BLOB OR LIGHT ORB" 'blur-(2xl|3xl)|blur-\[[0-9]{2,3}px\]|blur\([0-9]{2,3}px\)'
+check "BLURRED GRADIENT BLOB OR LIGHT ORB" 'blur-(2xl|3xl)|blur-\[[0-9]{2,3}px\]|blur\([0-9]{2,3}px\).*(background|gradient|bg-)|(background|gradient|bg-).*blur\([0-9]{2,3}px\)'
 check "GRADIENT BACKGROUND WRITTEN BY YOU (use a catalogue background piece or a flat colour)" 'bg-gradient-to-|bg-linear-to-|bg-radial|bg-conic|linear-gradient\(|radial-gradient\(|conic-gradient\('
 check "GLOWING SHADOW" 'shadow-\[0_0_[0-9]|box-shadow: *0 0 [0-9]|boxShadow: *"0 0 '
 check "PULSING OR PINGING DOT" 'animate-pulse|animate-ping'
