@@ -1,0 +1,17 @@
+{
+  "name": "allui-plugins",
+  "description": "Plugins from allui, the catalogue of free, hand-checked UI components",
+  "owner": {
+    "name": "allui",
+    "url": "https://allui.vercel.app"
+  },
+  "plugins": [
+    {
+      "name": "allui",
+      "source": "./plugins/allui",
+      "description": "Gives Claude the allui component catalogue and tells it to build UI and landing pages from it, with licence credit kept",
+      "category": "design",
+      "tags": ["ui", "components", "landing-page", "design"]
+    }
+  ]
+}

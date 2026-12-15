@@ -1,0 +1,11 @@
+{
+  "name": "allui",
+  "description": "Gives Claude the allui component catalogue and tells it to build any UI or landing page from real, hand-checked components",
+  "version": "1.0.0",
+  "author": {
+    "name": "allui",
+    "url": "https://allui.vercel.app"
+  },
+  "homepage": "https://allui.vercel.app",
+  "keywords": ["ui", "components", "landing-page", "design", "mcp"]
+}
