@@ -18,7 +18,7 @@ claude plugin install allui --marketplace ravadsf-cpu/allui-plugin
 
 ## What you get
 
-- The `allui` connector (a remote MCP server at `https://allui.vercel.app/mcp`): `page_kit`, `search_components`, `get_component`, `list_categories`.
+- The `allui` connector (a remote MCP server at `https://allui.vercel.app/mcp`): `page_kit`, `search_components`, `get_component`, `list_categories` and `search_fonts` (a plain browser over 1,796 open-licence Google Fonts families; Claude chooses and pairs them).
 - A skill, `use-allui`, that Claude loads on its own for any UI request.
 - `/allui:build-page <what the page is for>`: assembles a whole art-directed, animation-rich page from at least 15 catalogue components.
 - `/allui:upgrade-page <page or folder>`: upgrades an existing page with catalogue backgrounds, text effects, heroes and animated cards, and removes generic styling.
