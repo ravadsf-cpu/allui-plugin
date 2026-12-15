@@ -18,7 +18,7 @@ claude plugin install allui --marketplace ravadsf-cpu/allui-plugin
 
 ## What you get
 
-- The `allui` connector (a remote MCP server at `https://allui.vercel.app/mcp`): `search_components`, `get_component`, `list_categories`.
+- The `allui` connector (a remote MCP server at `https://allui.vercel.app/mcp`): `page_kit`, `search_components`, `get_component`, `list_categories`.
 - A skill, `use-allui`, that Claude loads on its own for any UI request.
 - `/allui:build-page <what the page is for>`: assembles a whole page from catalogue components.
 - A small hook that reminds Claude to search the catalogue when a prompt looks like a UI request.
