@@ -6,14 +6,14 @@ UI and landing pages from them, keeping each component's licence credit.
 ## Install (Claude Code)
 
 ```
-/plugin marketplace add OWNER/allui-plugin
+/plugin marketplace add ravadsf-cpu/allui-plugin
 /plugin install allui@allui-plugins
 ```
 
 or from a terminal:
 
 ```
-claude plugin install allui --marketplace OWNER/allui-plugin
+claude plugin install allui --marketplace ravadsf-cpu/allui-plugin
 ```
 
 ## What you get
