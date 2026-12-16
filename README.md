@@ -5,6 +5,8 @@ UI and landing pages from them, keeping each component's licence credit.
 
 ## Install (Claude Code)
 
+Step-by-step instructions, with copy buttons, are at https://allui.vercel.app/connect.
+
 ```
 /plugin marketplace add ravadsf-cpu/allui-plugin
 /plugin install allui@allui-plugins
