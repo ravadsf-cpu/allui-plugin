@@ -39,6 +39,14 @@ if [ "$kind" = "page" ]; then
   [ "$built" -ge 1 ] || missing="${missing} It never built the project. Install dependencies and run the build, fix what it reports, then run the app."
   [ "$looked" -ge 1 ] || missing="${missing} It never looked at the page. Run it, take screenshots at desktop and 390px width in light and dark, and look at them: overlapping or clipped text, fonts that did not load, components still in their original colours, and copy that reads as machine-written."
 fi
+# a rebuild that keeps every font family it started with has not changed direction
+if [ "$kind" = "page" ] && [ -e "$dir/$sid.rebuild" ] && [ -s "$dir/$sid.fonts" ] && [ -n "$cwd" ] && [ -d "$cwd" ]; then
+  now="$(grep -rhozE --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.mjs' --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=.git --exclude-dir=dist 'import[^;]*next/font/google' "$cwd" 2>/dev/null | tr '\0' '\n' | grep -oE '\b[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)*\b' | sort -u)"
+  fresh="$(printf '%s\n' "$now" | comm -13 "$dir/$sid.fonts" - | grep -c .)"
+  if [ -n "$now" ] && [ "$fresh" -eq 0 ]; then
+    missing="${missing} You were asked to rebuild it, and every font family on the page ($(printf '%s' "$now" | tr '\n' ' ')) was already there before this request, so it reads as the same page. Look at real sites with search_references, choose a different headline face, weight, size, case and alignment on purpose, and change the palette and the layout with it. A new colour theme on the same typography is not a rebuild."
+  fi
+fi
 blocks="$(cat "$dir/$sid.blocks" 2>/dev/null || echo 0)"
 if [ -n "$missing" ] && [ "$blocks" -lt 2 ]; then
   printf '%s' $((blocks + 1)) > "$dir/$sid.blocks"

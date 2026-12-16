@@ -15,6 +15,17 @@ if printf '%s' "$input" | grep -qiE "$UI|$MAKE"; then
     dir="${TMPDIR:-/tmp}/allui-guard"; mkdir -p "$dir"
     # a page outranks a piece; never downgrade a page task
     if [ "$(cat "$dir/$sid.task" 2>/dev/null)" != "page" ]; then printf '%s' "$kind" > "$dir/$sid.task"; fi
+    # every new request is checked afresh: a long session must not carry "already blocked" or
+    # "already reviewed" over from the last one
+    rm -f "$dir/$sid.blocks" "$dir/$sid.review" "$dir/$sid.rebuild" "$dir/$sid.fonts"
+    cwd="$(printf '%s' "$input" | grep -o '"cwd" *: *"[^"]*"' | head -1 | sed 's/.*: *"\(.*\)"/\1/')"
+    # a rebuild has to look different, so remember which font families the page has right now
+    if printf '%s' "$input" | grep -qiE 'rebuild|redo|re-do|from scratch|start over|nothing like|look different|different from|try again|once more|again'; then
+      : > "$dir/$sid.rebuild"
+      if [ -n "$cwd" ] && [ -d "$cwd" ]; then
+        grep -rhozE --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.mjs' --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=.git --exclude-dir=dist 'import[^;]*next/font/google' "$cwd" 2>/dev/null | tr '\0' '\n' | grep -oE '\b[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)*\b' | sort -u > "$dir/$sid.fonts"
+      fi
+    fi
   fi
   cat <<'MSG'
 allui rules for this UI task. The user wants an art-directed, animation-rich, interactive result built heavily from the allui catalogue (about 1,300 components, every one quality-checked and every one yours to use), not a plain text-and-boxes page that looks AI-generated.
