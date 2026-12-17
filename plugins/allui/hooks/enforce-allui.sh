@@ -14,6 +14,18 @@ kind="$(cat "$dir/$sid.task" 2>/dev/null)"
 [ -n "$kind" ] || exit 0
 [ -n "$transcript" ] && [ -r "$transcript" ] || exit 0
 
+# Working on allui or its plugin is not a request to build a page from the catalogue, even when the
+# conversation quotes one: the connector's source, the plugin manifest and the site's own code are exempt.
+cwd0="$(printf '%s' "$input" | grep -o '"cwd" *: *"[^"]*"' | head -1 | sed 's/.*: *"\(.*\)"/\1/')"
+if [ -n "$cwd0" ] && { [ -f "$cwd0/src/lib/mcp/server.ts" ] || [ -f "$cwd0/.claude-plugin/plugin.json" ] || [ -f "$cwd0/plugins/allui/.claude-plugin/plugin.json" ]; }; then
+  exit 0
+fi
+# The same when the session works on those files from somewhere else: a conversation that keeps
+# reading and editing the connector's source or the plugin's own files is developing allui.
+selfdev="$(grep -cE 'src/lib/mcp/|allui-plugin/plugins/allui' "$transcript")"
+case "$selfdev" in ''|*[!0-9]*) selfdev=0 ;; esac
+[ "$selfdev" -ge 8 ] && exit 0
+
 # A single-component task is only enforced once Claude has started a catalogue build. A prompt that merely
 # mentions a UI word (editing the allui site itself, fixing a bug in a component) is not a request to fetch one.
 if [ "$kind" = "piece" ]; then
