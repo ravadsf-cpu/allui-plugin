@@ -14,6 +14,14 @@ kind="$(cat "$dir/$sid.task" 2>/dev/null)"
 [ -n "$kind" ] || exit 0
 [ -n "$transcript" ] && [ -r "$transcript" ] || exit 0
 
+# A single-component task is only enforced once Claude has started a catalogue build. A prompt that merely
+# mentions a UI word (editing the allui site itself, fixing a bug in a component) is not a request to fetch one.
+if [ "$kind" = "piece" ]; then
+  touched="$(grep -cE '__(page_kit|search_components|get_component|list_categories|search_fonts|search_references)"' "$transcript")"
+  case "$touched" in ''|*[!0-9]*) touched=0 ;; esac
+  [ "$touched" -ge 1 ] || exit 0
+fi
+
 # distinct components fetched, and distinct components actually placed in the project (each file keeps
 # its allui source line), so a fetch that never made it onto the page does not count
 fetched="$(grep -oE '__get_component","input":\{"slug":"[^"]*"' "$transcript" | sort -u | wc -l | tr -d ' ')"
