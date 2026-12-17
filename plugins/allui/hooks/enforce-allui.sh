@@ -57,6 +57,12 @@ audience="$(grep -oE '"audience": ?"b2[bc]"' "$transcript" | tail -1 | grep -oE 
 [ "$audience" = "b2c" ] && [ "$kind" = "page" ] && need=8
 # the starting draw page_kit gave this project (one real site's headline kind, theme, ground, accent, alignment)
 draw="$(grep -oE "Your starting draw, one real site chosen by this project's seed \(its choices on five axes, never its look\): [^.]*\." "$transcript" | head -1 | sed 's/^[^:]*): //; s/\\//g')"
+# a real draw names its five axes; a fragment of source code that quotes the same sentence does not
+case "$draw" in
+  headline\ sans*|headline\ serif*|headline\ mono*|headline\ hand*|headline\ display*) : ;;
+  *) draw="" ;;
+esac
+case "$draw" in *'$'*|*'{'*) draw="" ;; esac
 ledger="$(grep '"type":"assistant"' "$transcript" | grep -c 'Draw ledger')"
 # a counter that came back empty (a transcript still being written) must read as 0, never as a shell error
 for v in fetched placed built surveyed looked fullpage used; do
