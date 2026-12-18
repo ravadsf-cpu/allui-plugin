@@ -9,9 +9,26 @@
     {
       "name": "allui",
       "source": "./plugins/allui",
-      "description": "Gives Claude the allui component catalogue and tells it to build UI and landing pages from it, with licence credit kept",
+      "description": "The full version: gives Claude the allui component catalogue and the rules to build rich, animated, low-text landing pages and product UI from it, with licence credit kept",
       "category": "design",
-      "tags": ["ui", "components", "landing-page", "design"]
+      "tags": [
+        "ui",
+        "components",
+        "landing-page",
+        "design"
+      ]
+    },
+    {
+      "name": "allui-lite",
+      "source": "./plugins/allui-lite",
+      "description": "The lite version: gives Claude access to the allui component library and nothing else, with no rules, hooks or checks",
+      "category": "design",
+      "tags": [
+        "ui",
+        "components",
+        "mcp",
+        "lite"
+      ]
     }
   ]
 }

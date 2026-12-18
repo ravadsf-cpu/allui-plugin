@@ -3,6 +3,13 @@
 Gives Claude access to every component in the [allui](https://allui.vercel.app) catalogue and tells it to build
 UI and landing pages from them, keeping each component's licence credit.
 
+## Two versions
+
+- **allui** (the full version, the default): the library plus the rules, hooks and checks that make Claude build rich, animated, low-text landing pages and product UI from it.
+- **allui-lite**: the library only. The same six tools, with no rules about the look, the words or the build, and no hooks or checks.
+
+Install one of them, not both.
+
 ## Install (Claude Code)
 
 Step-by-step instructions, with copy buttons, are at https://allui.vercel.app/connect.

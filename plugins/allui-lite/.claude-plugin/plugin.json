@@ -1,0 +1,16 @@
+{
+  "name": "allui-lite",
+  "description": "Gives Claude access to the allui component library and nothing else: no rules about the look, the words or the build, no hooks and no checks (the lite version)",
+  "version": "1.0.0",
+  "author": {
+    "name": "allui",
+    "url": "https://allui.vercel.app"
+  },
+  "homepage": "https://allui.vercel.app/connect",
+  "keywords": [
+    "ui",
+    "components",
+    "mcp",
+    "lite"
+  ]
+}

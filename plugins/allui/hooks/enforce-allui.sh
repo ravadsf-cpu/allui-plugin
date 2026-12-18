@@ -69,6 +69,10 @@ for v in fetched placed built surveyed looked fullpage used; do
   eval "case \"\${$v}\" in ''|*[!0-9]*) $v=0 ;; esac"
 done
 
+# helpers for the consumer checks: which source files match a pattern
+src_files() { grep -rlE "$1" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.mjs' --include='*.css' --include='*.vue' --include='*.svelte' --include='*.astro' --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=.git --exclude-dir=dist "$cwd" 2>/dev/null; }
+src_count() { src_files "$1" | wc -l | tr -d ' '; }
+
 missing=""
 [ "$used" -ge "$need" ] || missing="${missing} Only $used allui components are in the project ($fetched fetched with get_component; fetching is not using) and it needs at least $need on the page, each with a job you can state in one line (the hero visual, the navigation, one background treatment, a text effect, tabs, a code block, cards that show the product): call page_kit, pick the blueprint, scavenge with search_components, fetch the pieces and wire them in, re-skinned to the page's colours and fonts, with each licence notice kept."
 if [ "$kind" = "page" ]; then
@@ -79,27 +83,62 @@ if [ "$kind" = "page" ]; then
     missing="${missing} You never wrote the Draw ledger. page_kit gave this project a starting draw (${draw}). Write one line each for headline, theme, ground, accent and alignment: the draw's value, yours, and kept or changed because, with a reason from this product and its audience. If you changed all five, you ignored it: reconsider before you build."
   fi
   if [ "$audience" = "b2c" ] && [ -n "$cwd" ] && [ -d "$cwd" ]; then
-    flows="$(grep -rlE 'IntersectionObserver|whileInView|useInView|useScroll|animation-timeline|view-timeline|scroll-timeline|ScrollTrigger|data-reveal' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.mjs' --include='*.css' --include='*.vue' --include='*.svelte' --include='*.astro' --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=.git --exclude-dir=dist "$cwd" 2>/dev/null | wc -l | tr -d ' ')"
-    calm="$(grep -rlE 'prefers-reduced-motion|useReducedMotion|reducedMotion' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.mjs' --include='*.css' --include='*.vue' --include='*.svelte' --include='*.astro' --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=.git --exclude-dir=dist "$cwd" 2>/dev/null | wc -l | tr -d ' ')"
-    [ "${flows:-0}" -ge 1 ] || missing="${missing} This page is for consumers and nothing in the project makes content arrive as you scroll. Add the engagement layer page_kit returned: groups that fade and rise once as they enter, a pinned artifact whose state changes as short steps pass it, numbers that count up when seen, and a few small things to touch."
+    surface="$(grep -oE '"surface": ?"(app|landing)"' "$transcript" | tail -1 | grep -oE 'app|landing')"
+    [ -n "$surface" ] || surface=landing
+    flows="$(src_count 'IntersectionObserver|whileInView|useInView|useScroll|animation-timeline|view-timeline|scroll-timeline|ScrollTrigger|data-reveal|AnimatePresence|staggerChildren|animation-delay')"
+    calm="$(src_count 'prefers-reduced-motion|useReducedMotion|reducedMotion')"
+    pointer="$(src_count 'pointermove|onPointerMove|mousemove|onMouseMove|useMotionValue|onPointerEnter|whileHover')"
+    [ "${flows:-0}" -ge 1 ] || missing="${missing} This page is for consumers and nothing in the project builds in as you scroll or as the screen loads. Add the motion page_kit returned: groups that fade and rise once, lists that stagger in, numbers that count up, and a few small things to touch."
     [ "${calm:-0}" -ge 1 ] || missing="${missing} The motion has no reduced-motion fallback. With prefers-reduced-motion, everything must show and nothing may move."
-    stick="$(grep -rlE 'position: ?sticky|sticky top|\bsticky\b' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.mjs' --include='*.css' --include='*.vue' --include='*.svelte' --include='*.astro' --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=.git --exclude-dir=dist "$cwd" 2>/dev/null | wc -l | tr -d ' ')"
-    prog="$(grep -rlE 'scrollYProgress|useScroll|animation-timeline|view-timeline|ScrollTrigger|getBoundingClientRect\(\)\.top|--p\b' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.mjs' --include='*.css' --include='*.vue' --include='*.svelte' --include='*.astro' --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=.git --exclude-dir=dist "$cwd" 2>/dev/null | wc -l | tr -d ' ')"
-    pointer="$(grep -rlE 'pointermove|onPointerMove|mousemove|onMouseMove|useMotionValue|onPointerEnter' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.mjs' --include='*.vue' --include='*.svelte' --include='*.astro' --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=.git --exclude-dir=dist "$cwd" 2>/dev/null | wc -l | tr -d ' ')"
-    { [ "${stick:-0}" -ge 1 ] && [ "${prog:-0}" -ge 1 ]; } || missing="${missing} There is no pinned scroll story. Build one section about 300vh tall with a position sticky stage whose artifact changes through three to five states as scroll progress advances, with short captions changing beside it (recipe 3 in the page_kit result)."
-    [ "${pointer:-0}" -ge 1 ] || missing="${missing} Nothing in the project reacts to the pointer. The hero needs a signature object the visitor can operate or that follows the cursor or a finger, and at least three things on the page can be dragged, toggled, scrubbed or revealed by hover."
-    sigs="$(grep -m1 'SIGNATURE CANDIDATES, objects' "$transcript" | sed 's/.*SIGNATURE CANDIDATES, objects//' | head -c 5000 | grep -oE '\[[a-z0-9-]+\] \(' | tr -d '[]( ' | sort -u)"
-    if [ -n "$sigs" ]; then
+    [ "${pointer:-0}" -ge 1 ] || missing="${missing} Nothing in the project reacts to the pointer. Cards, buttons and the main object need hover, press and focus motion, and at least three things on the page can be dragged, toggled, scrubbed or revealed by hover."
+    # kinds of motion across the whole project, not only the hero
+    nk=0; kinds=""
+    addk() { if [ "$(src_count "$2")" -ge 1 ]; then nk=$((nk + 1)); kinds="$kinds $1"; fi; }
+    addk reveal 'IntersectionObserver|whileInView|useInView|animation-timeline: ?view|data-reveal|staggerChildren'
+    addk scroll 'useScroll|scrollYProgress|animation-timeline|ScrollTrigger|--p\b'
+    addk draw 'stroke-dashoffset|strokeDashoffset|pathLength'
+    addk move 'layoutId|layout=|Reorder|AnimatePresence|startViewTransition|view-transition|draggable|onDrag|drag=|FLIP|dragControls'
+    addk morph 'clip-path|clipPath|morph|flubber'
+    addk stream 'typewriter|typing|charAt|streamText|useTypewriter'
+    addk count 'useSpring|CountUp|NumberTicker|easeOutCubic|animateNumber|AnimatedNumber|useCountUp'
+    addk canvas '<canvas|getContext\(|WebGL|THREE\.|new Renderer|from .ogl.'
+    addk pointer 'pointermove|onPointerMove|mousemove|onMouseMove|useMotionValue|whileHover'
+    addk parallax 'parallax|data-speed'
+    addk keyframes '@keyframes|keyframes\('
+    addk sticky 'position: ?sticky|sticky top|\bsticky\b'
+    if [ "$surface" = "app" ]; then wantk=4; else wantk=6; fi
+    [ "$nk" -ge "$wantk" ] || missing="${missing} Only $nk kinds of motion are in the project (${kinds# }). A consumer product needs at least $wantk across the whole of it, not only the first screen: things built (parts assemble or lists stagger in), moved (reorder, drag, shared-element transitions), drawn (paths and charts), morphed, streamed (text or logs typing), scrubbed with scroll, counted, parallaxed. Add the missing kinds from the MOTION CANDIDATES page_kit listed and the recipes, and write two to four short animations of your own for what only this product does."
+    if [ "$surface" = "landing" ]; then
+      stick="$(src_count 'position: ?sticky|sticky top|\bsticky\b')"
+      prog="$(src_count 'scrollYProgress|useScroll|animation-timeline|view-timeline|ScrollTrigger|getBoundingClientRect\(\)\.top|--p\b')"
+      { [ "${stick:-0}" -ge 1 ] && [ "${prog:-0}" -ge 1 ]; } || missing="${missing} There is no pinned scroll story. Build one section about 300vh tall with a position sticky stage whose artifact changes through three to five states as scroll progress advances, with short captions changing beside it (recipe 3 in the page_kit result)."
+      sigs="$(grep -m1 'SIGNATURE CANDIDATES, objects' "$transcript" | sed 's/.*SIGNATURE CANDIDATES, objects//' | head -c 5000 | grep -oE '\[[a-z0-9-]+\] \(' | tr -d '[]( ' | sort -u)"
+      bgs="$(grep -m1 'BACKGROUND CANDIDATES, scenes and fields' "$transcript" | sed 's/.*BACKGROUND CANDIDATES, scenes and fields//' | head -c 5000 | grep -oE '\[[a-z0-9-]+\] \(' | tr -d '[]( ' | sort -u)"
       got="$(grep -rhoE 'allui\.vercel\.app/c/[a-z0-9-]+' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.mjs' --include='*.css' --include='*.vue' --include='*.svelte' --include='*.astro' --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=.git --exclude-dir=dist "$cwd" 2>/dev/null | sed 's|.*/c/||' | sort -u)"
-      both="$(comm -12 <(printf '%s\n' "$sigs") <(printf '%s\n' "$got") | grep -c .)"
-      [ "${both:-0}" -ge 1 ] || missing="${missing} None of the signature candidates page_kit listed is in the project. A signature object must be the focal visual of the first screen, filling at least half of the viewport and reacting to the pointer: fetch one with get_component (a globe, a scene, a fluid or particle field), re-skin it to the page and tie it to the product's idea. A tilt wrapper, a texture or a screenshot does not count."
+      if [ -n "$sigs" ]; then
+        both="$(comm -12 <(printf '%s\n' "$sigs") <(printf '%s\n' "$got") | grep -c .)"
+        [ "${both:-0}" -ge 1 ] || missing="${missing} None of the signature candidates page_kit listed is in the project. A signature object must be the focal visual of the first screen, filling at least half of the viewport and reacting to the pointer: fetch one with get_component (a globe, a scene, a fluid or particle field), re-skin it to the page and tie it to the product's idea. A tilt wrapper, a texture or a screenshot does not count."
+      fi
+      # the hero's backdrop is a catalogue scene (or the signature object itself), referenced from the file that holds the headline
+      cands="$(printf '%s\n%s\n' "$sigs" "$bgs" | sort -u | grep .)"
+      if [ -n "$cands" ]; then
+        herof="$(src_files '<h1' | head -8)"
+        heroref=0
+        for slug in $(comm -12 <(printf '%s\n' "$cands") <(printf '%s\n' "$got")); do
+          for f in $(src_files "allui\\.vercel\\.app/c/$slug([^a-z0-9-]|$)"); do
+            base="$(basename "$f")"; base="${base%.*}"
+            for h in $herof; do grep -q "$base" "$h" 2>/dev/null && heroref=1; done
+          done
+        done
+        [ "$heroref" -ge 1 ] || missing="${missing} The hero has no catalogue scene behind or inside it. A grid, dots or a flat tint does not count as a hero background: use one of the BACKGROUND CANDIDATES (or the signature object itself) as the hero's backdrop, re-skin it to the page, and import it in the file that holds the headline."
+      fi
     fi
     lastsay="$(grep '"type":"assistant"' "$transcript" | grep '"type":"text"' | tail -1)"
-    if printf '%s' "$lastsay" | grep -qi 'not met' && printf '%s' "$lastsay" | grep -qiE 'scroll|pinned|signature|animat|interactiv|hero'; then
-      missing="${missing} Your report lists engagement items as not met. Build them now instead of shipping them as caveats: a pinned scroll story, a signature object in the hero, scroll choreography, and three things to operate."
+    if printf '%s' "$lastsay" | grep -qi 'not met' && printf '%s' "$lastsay" | grep -qiE 'scroll|pinned|signature|animat|interactiv|hero|motion'; then
+      missing="${missing} Your report lists engagement items as not met. Build them now instead of shipping them as caveats."
     fi
     if [ "$placed" -gt 16 ]; then
-      missing="${missing} The page has $placed catalogue pieces. Past about fourteen it is a pile of effects. Cut to the 8 to 14 that each carry a job, with at most six effect pieces and one background treatment."
+      missing="${missing} The page has $placed catalogue pieces. Past about fourteen it is a pile of effects. Cut to the 8 to 14 that each carry a job, with at most eight effect pieces and one background treatment."
     fi
   fi
   if [ "$kind" = "page" ] && [ "$audience" != "b2c" ] && [ "$placed" -gt 14 ]; then
@@ -135,7 +174,11 @@ JSON
   review="${review%$'\n'}"
   if [ "$audience" = "b2c" ]; then
     review="${review%\"\}}"
-    review="${review} (11) Engagement, for this consumer audience. Required, and not allowed to ship as a caveat. (a) The first screen's focal visual is a signature object (a globe, a scene, a fluid or particle field) filling at least half of the viewport and reacting to the pointer, tied to the product's idea; a tilt wrapper, a texture or a screenshot is not one, and the product's interface comes second as the playable demo. (b) One pinned scroll story, about 300vh tall with a sticky stage, changes the artifact through three to five states as scroll advances. (c) Every other section flows in once as it arrives, at least two layers move at different speeds, and one oversized word or number scales or travels with scroll, and the accent is used at scale at least twice so colour is a moment and the page does not read as a white document. (d) At least three things can be dragged, toggled, scrubbed or revealed by hover, each showing a real result. (e) Every section has a different archetype from its neighbours, at most one is a headline beside a card, and a text block followed by a screenshot is not a section. (f) The visible copy, counted in the browser with the main element's innerText (which includes collapsed and offscreen panels), is 300 words or fewer, reached by replacing text with something to touch and not by stripping sections bare. (g) Three to five small delights tied to the product, none covering text, and nothing glows, pulses or auto-scrolls outside the product artifact. (h) Reduced motion shows everything still. Test it by scrolling in steps and screenshotting frames (a full-page screenshot shows a pinned story as a blank gap): the pinned artifact must differ between frames and the hero object must respond when the pointer moves over it. A page that still reads as text beside a screenshot, section after section, is not finished.\"}"
+    if [ "${surface:-landing}" = "app" ]; then
+      review="${review} (11) Engagement for the inside of this consumer product. Required, and not allowed to ship as a caveat. (a) Things build in: lists and cards stagger in, charts draw, numbers count up, skeletons resolve into content. (b) Things move: rows reorder with a slide when sorted, filtered or dragged, panels and tabs morph between states, and moving between views keeps the shared element in place. (c) Every action answers: a press has feedback, a success draws its check, a toast slides in and out, a save settles at once, an error recovers gently, and empty and loading states carry a small animated illustration with one human line. (d) The data feels alive: sparklines draw, progress eases, hover reveals the detail, and one moment celebrates in under a second. (e) The pointer is heard: hover, press and focus have motion on cards and buttons. (f) At least four kinds of motion appear across the screens, most from the library and at most four short animations of your own for what only this product does, on top of catalogue pieces and never instead of them. (g) 150 to 350ms, transform and opacity, one easing, nothing loops or pulses outside the product artifact, and reduced motion shows everything still. Use the screens, not just look at them: sort a list, add an item, switch a tab, trigger an error and a success, and screenshot frames during the movement. No more words than before.\"}"
+    else
+      review="${review} (11) Engagement, for this consumer audience, on the whole page and not only the hero. Required, and not allowed to ship as a caveat. (a) The first screen's focal visual is a signature object (a globe, a scene, a fluid or particle field) filling at least half of the viewport and reacting to the pointer, tied to the product's idea; a tilt wrapper, a texture or a screenshot is not one, and the product's interface comes second as the playable demo. (b) The hero's backdrop is a catalogue scene or field, never a grid, dots or a flat tint. (c) One pinned scroll story, about 300vh tall with a sticky stage, changes the artifact through three to five states as scroll advances. (d) Every section has its own defining motion, different from its neighbours, and at least six kinds appear across the page: things built (parts assemble into place), moved (reorder, drag, snap), drawn (paths and charts), morphed, streamed (text or logs typing), scrubbed with scroll, counted, parallaxed, revealed. Most come from the library, plus two to four short animations of your own for what only this product does, never instead of catalogue pieces. (e) At least three things can be dragged, toggled, scrubbed or revealed by hover, each showing a real result. (f) Every section has a different archetype from its neighbours, at most one is a headline beside a card, and a text block followed by a screenshot is not a section. (g) The accent is used at scale at least twice so colour is a moment and the page does not read as a white document. (h) The visible copy, counted in the browser with the main element's innerText (which includes collapsed and offscreen panels), is 300 words or fewer, reached by replacing text with something to touch and never by stripping sections bare: more motion, not more words. (i) Three to five small delights tied to the product, none covering text, and nothing glows, pulses or auto-scrolls outside the product artifact. (j) Reduced motion shows everything still. Test it by scrolling in steps and screenshotting frames (a full-page screenshot shows a pinned story as a blank gap): the pinned artifact must differ between frames, the hero object must respond when the pointer moves over it, and each section must show its own motion. A page that still reads as text beside a screenshot, section after section, is not finished.\"}"
+    fi
   fi
   printf '%s\n' "$review"
   exit 0
