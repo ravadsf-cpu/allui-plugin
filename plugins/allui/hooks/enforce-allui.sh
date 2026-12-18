@@ -74,6 +74,8 @@ src_files() { grep -rlE "$1" --include='*.ts' --include='*.tsx' --include='*.js'
 src_count() { src_files "$1" | wc -l | tr -d ' '; }
 
 missing=""
+blocks_now="$(cat "$dir/$sid.blocks" 2>/dev/null || echo 0)"
+case "$blocks_now" in ''|*[!0-9]*) blocks_now=0 ;; esac
 [ "$used" -ge "$need" ] || missing="${missing} Only $used allui components are in the project ($fetched fetched with get_component; fetching is not using) and it needs at least $need on the page, each with a job you can state in one line (the hero visual, the navigation, one background treatment, a text effect, tabs, a code block, cards that show the product): call page_kit, pick the blueprint, scavenge with search_components, fetch the pieces and wire them in, re-skinned to the page's colours and fonts, with each licence notice kept."
 if [ "$kind" = "page" ]; then
   [ "$surveyed" -ge 1 ] || missing="${missing} It never looked at how real sites differ. Call search_references with the project's category, a neighbouring one and an unfiltered seeded search, read at least 15 results, then name your choice for headline voice, weight, size, alignment, theme, density, corner radius and medium, moving at least four away from your last build and from the most common answer in the survey. If the tool is unavailable, say so."
@@ -144,6 +146,32 @@ if [ "$kind" = "page" ]; then
   if [ "$kind" = "page" ] && [ "$audience" != "b2c" ] && [ "$placed" -gt 14 ]; then
     missing="${missing} The page has $placed catalogue pieces. Past about twelve it stops being a page and becomes a pile of effect demos. Cut it to the 6 to 12 that each carry a job, remove any second background treatment or stacked texture, and make every section show the product."
   fi
+  # the render check: the running page opened in a real browser and measured, not just described. It has to
+  # have run, its last verdict has to be PASS, and the project must not have changed since that pass.
+  verdict="$(grep -oE '(content|text)":"ALLUI RENDER CHECK: (PASS|FAIL|UNAVAILABLE)' "$transcript" | tail -1 | grep -oE 'PASS|FAIL|UNAVAILABLE')"
+  root="$(cd "$(dirname "$0")/.." && pwd)"
+  surf="$(grep -oE '"surface": ?"(app|landing)"' "$transcript" | tail -1 | grep -oE 'app|landing')"
+  [ -n "$surf" ] || surf=landing
+  runit="node '$root/scripts/check-page.mjs' http://localhost:PORT --audience ${audience:-b2b} --surface $surf"
+  case "$verdict" in
+    PASS)
+      passline="$(grep -nE '(content|text)":"ALLUI RENDER CHECK: PASS' "$transcript" | tail -1 | cut -d: -f1)"
+      case "$passline" in ''|*[!0-9]*) passline=0 ;; esac
+      edited="$(awk -v n="$passline" 'NR>n' "$transcript" | grep -E '"name":"(Edit|Write|MultiEdit)"' | grep -cvE 'file_path":"[^"]*\.(md|txt|lock|json)"')"
+      case "$edited" in ''|*[!0-9]*) edited=0 ;; esac
+      [ "$edited" -eq 0 ] || missing="${missing} The project was edited after the render check last passed ($edited edits), so that pass no longer describes the page. Rebuild, start it and run the check again: $runit"
+      ;;
+    FAIL)
+      why="$(grep -oE 'ALLUI RENDER CHECK: FAIL.*' "$transcript" | tail -1 | head -c 1100 | sed 's/\\n/ /g; s/ALLUI RENDER CHECK: FAIL//; s/ *measured:.*//' | tr -d '\\"')"
+      missing="${missing} The last render check FAILED:${why} Fix every FAIL, rebuild, start the app and run it again until it prints PASS: $runit"
+      ;;
+    UNAVAILABLE)
+      [ "$blocks_now" -ge 1 ] || missing="${missing} The render check could not run here. Install what it needs in the project (npm i -D playwright, then npx playwright install chromium), start the built app and run it: $runit . If it still cannot run, say so plainly and do every check by hand at 1440px and 390px, light and dark."
+      ;;
+    *)
+      missing="${missing} The rendered page was never measured. Start the built app and run the render check without piping its output: $runit . It fails on sideways scroll, small text or tap targets on a phone, em dashes, placeholders, dead links, broken images or fonts, unreadable text and, for a consumer page, more than 300 words, a flat first screen, a hero that ignores the pointer, no pinned story or screens without motion. Fix every FAIL, run it again until it prints PASS, then look at the screenshots it lists."
+      ;;
+  esac
   [ "$fullpage" -ge 1 ] || missing="${missing} It never looked at the whole page at once. Take a full-page screenshot at 1440px, view it at a quarter of its size, and apply the squint test: one family or six different sites, one focal point per screen, and the product visible in every section."
   [ "$looked" -ge 1 ] || missing="${missing} It never looked at the page. Run it, take screenshots at desktop and 390px width in light and dark, and look at them: overlapping or clipped text, fonts that did not load, components still in their original colours, and copy that reads as machine-written."
 fi

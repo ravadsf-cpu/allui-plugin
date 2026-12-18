@@ -115,8 +115,9 @@ Use **6 to 12 catalogue pieces**, each with a job you can state in one line. Typ
 7. **Install** the dependencies each component lists. Components are React and Tailwind; in plain HTML, port the idea rather than skipping it.
 8. **Compose**: large confident type with real size jumps; a varied rhythm of big and quiet sections on one grid; the product visible in every section; depth from one effect at a time, not from stacked textures; real, specific copy.
 9. **Verify**: install, build, run, and look at screenshots at desktop width and 390px phone width, light and dark, at 100% zoom. Take one full-page screenshot at 1440px and apply the squint test. Check the console. Look for overlapping or clipped text, headings whose descenders touch the next line, fonts that did not load, components still in their original colours, and sideways scroll. Fix what is broken. If you cannot run it, say so plainly.
-10. **Review the words and the whole**: reread every headline, subtitle and button aloud against "The words" below, and check once more that it reads as one piece. A hook sends you back for one last review before you can finish a page.
-11. **Report**: every catalogue component used with its page link, and each slot you filled yourself.
+10. **Measure it**: with the app running, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/check-page.mjs" http://localhost:PORT --audience b2b-or-b2c --surface landing-or-app` without piping its output. It opens the page in a real browser at 1440px and 390px, light and dark, and prints PASS or FAIL: sideways scroll, text under 14px or tap targets under 44px on a phone, em dashes, placeholders, dead links, broken images or fonts, unreadable text, and for a consumer page more than 300 words, a flat first screen, a hero that ignores the pointer, no pinned story, screens without motion. Fix every FAIL, rebuild and run it again until it prints PASS, then look at the screenshots it lists. A hook will not let you finish a page until it has passed.
+11. **Review the words and the whole**: reread every headline, subtitle and button aloud against "The words" below, and check once more that it reads as one piece. A hook sends you back for one last review before you can finish a page.
+12. **Report**: every catalogue component used with its page link, and each slot you filled yourself.
 
 ## Always
 
