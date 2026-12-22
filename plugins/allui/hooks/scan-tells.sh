@@ -10,6 +10,9 @@ case "$file" in *.tsx|*.jsx|*.ts|*.js|*.css|*.scss|*.html|*.vue|*.svelte|*.astro
 grep -q 'allui\.vercel\.app/c/' "$file" && exit 0
 # catalogue components always open with their licence notice; they are exempt even without the allui line
 head -8 "$file" | grep -qiE 'copyright|licen[cs]e' && exit 0
+# allui's own source is exempt, the way the Stop hook already exempts it: the connector's guidance and the
+# plugin's hooks have to name the banned things in order to ban them, and every edit to them tripped the scan.
+case "$file" in */src/lib/mcp/*|*/allui-plugin/plugins/*|*/plugins/allui/*|*/plugins/allui-lite/*) exit 0 ;; esac
 
 out=""
 check() { # label, regex

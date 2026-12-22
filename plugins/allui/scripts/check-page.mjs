@@ -9,10 +9,11 @@
  * Every page is checked for: errors in the console, failed requests, sideways
  * scroll at 390px, body text under 16px on a phone, tap targets under 44px,
  * em dashes, leaked placeholders, dead links, generic button copy, broken
- * images and fonts, and text that cannot be read against its ground (light and
- * dark). A page for consumers is also checked for: 300 words or fewer, a big
- * visual on the first screen, a hero that answers the pointer, a pinned scroll
- * story whose frames differ, and motion on nearly every screen.
+ * images and fonts, hand-drawn SVG standing in for real imagery, and text that
+ * cannot be read against its ground (light and dark). A page for consumers is
+ * also checked for: 300 words or fewer, a big visual on the first screen, a
+ * hero that answers the pointer, a pinned scroll story whose frames differ, and
+ * motion on nearly every screen. A cause page is checked like a b2b one.
  *
  * Exit 0 pass, 1 fail, 3 could not run. The first output line is the verdict.
  */
@@ -32,7 +33,7 @@ const audience = flag("audience", "b2b");
 const surface = flag("surface", "landing");
 const out = flag("out", path.join(tmpdir(), "allui-check"));
 if (!url) {
-  console.log("ALLUI RENDER CHECK: UNAVAILABLE\n  usage: node check-page.mjs <url> [--audience b2b|b2c] [--surface landing|app]");
+  console.log("ALLUI RENDER CHECK: UNAVAILABLE\n  usage: node check-page.mjs <url> [--audience b2b|b2c|cause] [--surface landing|app]");
   process.exit(3);
 }
 
@@ -99,6 +100,15 @@ const probe = (isPhone) => {
   res.deadLinks = [...document.querySelectorAll('a[href="#"], a:not([href])')].filter((a) => !a.getAttribute("role") && shown(a)).map(label);
   res.genericButtons = [...document.querySelectorAll("a, button")].filter((e) => shown(e) && /^(get started( for free| free)?|learn more|sign up now|click here)$/i.test((e.innerText || "").trim())).map(label);
   res.brokenImages = [...document.images].filter((i) => i.complete && i.naturalWidth === 0 && shown(i)).map((i) => (i.currentSrc || i.src).slice(-40));
+  /* An SVG written in the code and serialised into an image: a drawing standing in for the real thing.
+     Only at a size that is doing a picture's job, so icons and hairline textures are left alone. */
+  res.drawnImages = [...document.images]
+    .filter((i) => {
+      if (!shown(i) || !/^data:image\/svg\+xml/i.test(i.currentSrc || i.src)) return false;
+      const r = i.getBoundingClientRect();
+      return r.width * r.height > 15000;
+    })
+    .map((i) => `${label(i)} ${Math.round(i.getBoundingClientRect().width)}x${Math.round(i.getBoundingClientRect().height)}`);
   res.noAlt = [...document.images].filter((i) => shown(i) && !i.hasAttribute("alt")).length;
   res.fontErrors = [...document.fonts].filter((f) => f.status === "error").map((f) => f.family);
   const h1 = document.querySelector("h1");
@@ -220,6 +230,7 @@ try {
   if (d.deadLinks.length) fail(`Links that go nowhere (href "#" or none): ${list(d.deadLinks)}. Point each at a real place or make it a button.`);
   if (d.genericButtons.length) fail(`Generic button copy: ${list(d.genericButtons)}. Name what happens next.`);
   if (d.brokenImages.length) fail(`Images that did not load: ${list(d.brokenImages)}.`);
+  if (d.drawnImages.length) fail(`Hand-drawn SVG is standing in for real imagery: ${list(d.drawnImages)}. You wrote an SVG and used it as if it were a photograph or a product shot. Ask the user for the real material (photographs, a document, a prototype, a dataset, a map), or build the section around the method and the evidence instead, and say which sections are waiting on them.`);
   if (d.fontErrors.length) fail(`Fonts that failed to load: ${list(d.fontErrors)}.`);
   if (!d.h1) fail("The page has no h1 headline.");
   if (d.noAlt > 0) warns.push(`${d.noAlt} image(s) have no alt attribute (use alt="" for decoration).`);
