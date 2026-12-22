@@ -111,6 +111,26 @@ const probe = (isPhone) => {
     .map((i) => `${label(i)} ${Math.round(i.getBoundingClientRect().width)}x${Math.round(i.getBoundingClientRect().height)}`);
   res.noAlt = [...document.images].filter((i) => shown(i) && !i.hasAttribute("alt")).length;
   res.fontErrors = [...document.fonts].filter((f) => f.status === "error").map((f) => f.family);
+  /* Is there a page here at all, or only type and boxes? Measured on the axes that separated a flat
+     document (every one of these zero) from real pages (four of five present). */
+  const areaOf = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; };
+  res.scene = document.querySelectorAll("canvas, video").length;
+  res.bigMedia = [...document.querySelectorAll("img, picture, video, canvas, svg")].filter((e) => shown(e) && areaOf(e) > 40000).length;
+  let biggestPaint = 0;
+  for (const e of document.querySelectorAll("*")) {
+    if (!shown(e)) continue;
+    const bi = getComputedStyle(e).backgroundImage;
+    if (bi && bi !== "none") biggestPaint = Math.max(biggestPaint, areaOf(e));
+  }
+  res.paintPct = Math.round((biggestPaint / (innerWidth * innerHeight)) * 100);
+  res.keyframes = (() => {
+    let n = 0;
+    for (const sheet of document.styleSheets) {
+      try { for (const rule of sheet.cssRules) if (rule.type === CSSRule.KEYFRAMES_RULE) n++; } catch { /* cross-origin */ }
+    }
+    return n;
+  })();
+  res.anims = document.getAnimations().length;
   const h1 = document.querySelector("h1");
   res.h1 = h1 ? h1.innerText.trim().slice(0, 60) : null;
   res.h1Font = h1 ? getComputedStyle(h1).fontFamily.split(",")[0].replace(/["']/g, "") : null;
@@ -251,6 +271,31 @@ try {
     return best;
   });
   facts.push(`biggest visual fills ${Math.round(hero * 100)}% of the first screen`);
+
+  /* The floor, for every audience: a page, not a document. Five axes, and a page that scores one or
+     fewer has no visual world at all. A flat Econi build scored zero on all five; allui's own site and
+     Linear score four. Scrolled once first, because motion that only runs on scroll counts. */
+  await desk.page.evaluate(() => window.scrollTo(0, innerHeight * 2));
+  await desk.page.waitForTimeout(1100);
+  const moved = await desk.page.evaluate(
+    () => [...document.querySelectorAll("*")].filter((e) => { const t = getComputedStyle(e).transform; return t !== "none" && t !== "matrix(1, 0, 0, 1, 0, 0)"; }).length,
+  );
+  await desk.page.evaluate(() => window.scrollTo(0, 0));
+  await desk.page.waitForTimeout(400);
+  const world = [
+    d.bigMedia >= 2,
+    d.paintPct >= 25,
+    d.scene >= 1,
+    d.keyframes >= 3 || d.anims >= 6,
+    moved >= 5,
+  ];
+  const score = world.filter(Boolean).length;
+  facts.push(`visual world ${score}/5 (${d.bigMedia} visuals at size, biggest painted area ${d.paintPct}%, ${d.scene} canvas or video, ${d.keyframes} keyframes, ${moved} elements moving)`);
+  if (score <= 1)
+    fail(
+      `There is no page here, only a document: ${d.bigMedia} visuals at any real size, ${d.scene} canvas or video, ${d.paintPct}% of a screen with anything painted behind it, ${d.keyframes} keyframes and ${moved} elements moving on scroll. Headings, body text, rules and form controls on default white is the one outcome these rules exist to prevent, and no layer licenses it. Give the page a visual world: a background or scene from the catalogue behind the first screen, imagery or data at full-bleed scale, a ground chosen on purpose rather than white by omission, an accent used at scale, a display face with a voice, and motion that arrives as the visitor reads. Restraint means one strong idea committed to, never no idea.`,
+    );
+  else if (score === 2) warns.push(`The page is close to flat (visual world ${score}/5). One more committed idea, a real background or imagery at scale, would carry it.`);
 
   if (audience === "b2c") {
     if (surface === "landing" && hero < 0.3) fail(`Nothing visual fills the first screen (the biggest image, canvas or scene covers ${Math.round(hero * 100)}% of it). A consumer page opens on a signature object or scene filling at least a third of the screen.`);

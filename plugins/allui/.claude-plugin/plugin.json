@@ -1,7 +1,7 @@
 {
   "name": "allui",
   "description": "Gives Claude the allui component catalogue and the rules to build rich, animated, low-text landing pages and product UI from real, hand-checked components (the full version)",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "author": {
     "name": "allui",
     "url": "https://allui.vercel.app"

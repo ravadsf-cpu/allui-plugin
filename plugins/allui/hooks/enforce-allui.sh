@@ -39,8 +39,10 @@ fi
 fetched="$(grep -oE '__get_component","input":\{"slug":"[^"]*"' "$transcript" | sort -u | wc -l | tr -d ' ')"
 cwd="$(printf '%s' "$input" | grep -o '"cwd" *: *"[^"]*"' | head -1 | sed 's/.*: *"\(.*\)"/\1/')"
 placed=0
+slugs=""
 if [ -n "$cwd" ] && [ -d "$cwd" ]; then
-  placed="$(grep -rhoE 'allui\.vercel\.app/c/[a-z0-9-]+' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.mjs' --include='*.css' --include='*.vue' --include='*.svelte' --include='*.astro' --include='*.html' --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=dist --exclude-dir=build --exclude-dir=.git "$cwd" 2>/dev/null | sort -u | wc -l | tr -d ' ')"
+  slugs="$(grep -rhoE 'allui\.vercel\.app/c/[a-z0-9-]+' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.mjs' --include='*.css' --include='*.vue' --include='*.svelte' --include='*.astro' --include='*.html' --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=dist --exclude-dir=build --exclude-dir=.git "$cwd" 2>/dev/null | sed 's|.*/c/||' | sort -u)"
+  placed="$(printf '%s' "$slugs" | grep -c . | tr -d ' ')"
 fi
 used="$fetched"
 if [ "$placed" -gt 0 ] || [ "$fetched" -gt 0 ]; then
@@ -80,6 +82,18 @@ case "$blocks_now" in ''|*[!0-9]*) blocks_now=0 ;; esac
 if [ "$kind" = "page" ]; then
   [ "$surveyed" -ge 1 ] || missing="${missing} It never looked at how real sites differ. Call search_references with the project's category, a neighbouring one and an unfiltered seeded search, read at least 15 results, then name your choice for headline voice, weight, size, alignment, theme, density, corner radius and medium, moving at least four away from your last build and from the most common answer in the survey. If the tool is unavailable, say so."
   [ -n "$audience" ] || missing="${missing} You never told page_kit who the page is for. Call page_kit again with audience set to b2b, b2c or cause (b2b when the buyer is an organisation: team seats, admin, procurement, compliance or company systems; cause when the visitor is asked to donate, volunteer, sign, nominate or spread the word rather than buy or sign up, which covers a nonprofit, a charity, a campaign or an advocacy project; b2c for individuals, hobbyists, creators, students, consumers, local venues and free tools made for people) and follow what it returns."
+  # The floor, in the source, because the render check cannot always run (a cloud sandbox with no browser
+  # returns UNAVAILABLE and only blocks once). A page needs at least one piece that gives it a visual
+  # world. The Econi build placed seven pieces and every one was a widget: a table, tabs, a timeline, a
+  # textarea, a range slider. Seven widgets pass a count of six and still ship a document.
+  VISUAL='background|backdrop|shader|dither|halftone|grain|noise|texture|gradient|mesh|aurora|glow|orb|blob|particle|confetti|beam|spotlight|plasma|fluid|liquid|glass|blur|wave|ripple|ascii|pixel|3d|three|webgl|globe|canvas|scene|hero|banner|marquee|ticker|cursor|trail|magnet|tilt|parallax|reveal|scramble|typewriter|morph|distort|warp|image|photo|gallery|carousel|lightbox|video|text-effect|animated-text|split-text|shiny|spark|grid-pattern|dot-pattern|silk|smoke|liquid|aura|prism|halo'
+  if [ "$placed" -gt 0 ]; then
+    visual="$(printf '%s\n' "$slugs" | grep -ciE "$VISUAL" | tr -d ' ')"
+    case "$visual" in ''|*[!0-9]*) visual=0 ;; esac
+    # one line, or the newlines between slugs break the block message's JSON
+    slugline="$(printf '%s' "$slugs" | tr '\n' ' ')"
+    [ "$visual" -ge 1 ] || missing="${missing} Every one of the $placed catalogue pieces on this page is a working widget (${slugline:-none}) and not one of them gives the page a visual world. A table, tabs, a timeline, a form field and a slider pass a count and still ship a document on default white. Fetch at least one piece that makes it a page rather than a report: a background or scene behind the first screen, a shader, dithered or textured ground, an image treatment or gallery for real photographs, a text effect on the one headline that carries the page. Nothing in the rules licenses a plain page, and restraint means one strong idea committed to, never no idea."
+  fi
   # a drawing standing in for the real thing: an SVG with words or a card-sized canvas, serialised into an
   # image data URI. The Econi page did this three times because it had no product to show.
   if [ -n "$cwd" ] && [ -d "$cwd" ]; then
