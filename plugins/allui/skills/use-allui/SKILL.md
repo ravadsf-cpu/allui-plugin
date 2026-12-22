@@ -75,6 +75,21 @@ Some subjects have no product, no photography and no results: a new nonprofit, a
 4. **Label the tense in the words on the page**, not in a code comment. Planned says planned, and the first pilot says it has not run.
 5. **Five honest sections are finished. Nine padded ones are not.**
 
+## Things that are built
+
+If the subject makes something, or a building animation would make sense for it at all, this applies **at every audience**, b2b, b2c and cause alike: hardware, a machine, a board, a building, furniture, a kit, a vehicle, an instrument, a prototype, a device, or software that assembles something.
+
+**Every thing the subject makes gets its own detailed assembly animation, and that animation is the section rather than a decoration inside it.** One object shown means one animation; three products mean three, each specific to that product and different from the others. A page about making things that never shows anything being made has failed, however good the rest of it is. `page_kit` returns this layer and a list of assembly candidates whenever the `style` you pass is a making or hardware subject, and a hook checks for it.
+
+1. **The real object, in its real parts.** Take them from the user's own bill of materials, drawings, CAD files, repository or photographs. If none are to hand, ask before you animate anything, and never assemble an invented object out of rounded rectangles (see "Nothing shipped yet").
+2. **Eight or more distinct parts or stages**, arriving in the order the thing is really put together: the chassis before the board, the board before the case, the case before the screws. A nonsensical order reads as decoration at once, and anyone who knows the product sees it first.
+3. **Real scale**: the assembly spans at least two thirds of its container and leads its screen, the prose beside it is a caption, and each part is named as it lands or each stage carries a short caption.
+4. **Driven by the visitor, not a timer**: scrub it with scroll or let them step through and replay it. An animation that runs once, off screen, and cannot be seen again is wasted work.
+5. **Transform and opacity only, 60fps**, each part easing in from its own exploded position with a 40 to 80ms stagger and a settle, nothing looping once it is together, a frame under 2ms. Under reduced motion show the finished object assembled with the stages as a list.
+6. **Depth**, so it reads as an object and not a slide: parts travel along their own axis, overlap in the right order, and the exploded view keeps the finished thing's proportions.
+
+Search the catalogue first (`search_components` for assembly, exploded view, 3D, parts, build, construct, product reveal, plus the ASSEMBLY CANDIDATES `page_kit` returns) and use a piece per object where one fits. Where the library has nothing close, write it from recipe 14 in `page_kit`'s motion recipes: this is one of the few places a hand-written animation is the right answer, because only this product has this object, and it still goes on top of catalogue pieces rather than instead of them.
+
 ## Audience, and the layer that comes with it
 
 Decide who the page is for before you call `page_kit`, and pass it as `audience`. **b2b** when the buyer is an organisation: team seats, admin, procurement, compliance or integrations with company systems (developer infrastructure, payroll, legal and workflow software). **cause** when the page is not selling anything but asking someone to care and then act: a nonprofit, a charity, a campaign, a community organisation, a public-interest research or advocacy project, a fundraiser. **b2c** for everyone else: individuals, hobbyists, creators, students, indie makers, consumers, local venues, and free or open source tools made for people. Between b2b and b2c, ask who pays and who decides: a company means b2b. Check **cause** before either of the other two: if the visitor is being asked to donate, volunteer, sign, nominate or spread the word rather than to buy or sign up, it is cause, however individual its readers are.
