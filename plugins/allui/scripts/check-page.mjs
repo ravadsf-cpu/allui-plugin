@@ -123,6 +123,19 @@ const probe = (isPhone) => {
     if (bi && bi !== "none") biggestPaint = Math.max(biggestPaint, areaOf(e));
   }
   res.paintPct = Math.round((biggestPaint / (innerWidth * innerHeight)) * 100);
+  /* Image and video FILES the page loads, which is the one measurement that separated the flat page
+     from every good one (22 Dec 2026, at 1440x900 after scrolling: Econi 0, adi-sanghavi 5,
+     forsemus.org 5, linear 8, supabase 12, resend 10, allui 4). An SVG data URI the page drew itself
+     is not material, and nor is a favicon-sized sprite. */
+  res.realMedia = [...document.querySelectorAll("img, video, picture source")].filter((e) => {
+    const src = e.currentSrc || e.src || e.getAttribute("src") || "";
+    if (!src || src.startsWith("data:image/svg")) return false;
+    return areaOf(e.tagName === "SOURCE" ? e.parentElement : e) > 20000;
+  }).length;
+  for (const e of document.querySelectorAll("*")) {
+    const bi = getComputedStyle(e).backgroundImage;
+    if (bi && /url\(/.test(bi) && !/data:image\/svg/.test(bi) && areaOf(e) > 20000) res.realMedia++;
+  }
   res.keyframes = (() => {
     let n = 0;
     for (const sheet of document.styleSheets) {
@@ -296,6 +309,17 @@ try {
       `There is no page here, only a document: ${d.bigMedia} visuals at any real size, ${d.scene} canvas or video, ${d.paintPct}% of a screen with anything painted behind it, ${d.keyframes} keyframes and ${moved} elements moving on scroll. Headings, body text, rules and form controls on default white is the one outcome these rules exist to prevent, and no layer licenses it. Give the page a visual world: a background or scene from the catalogue behind the first screen, imagery or data at full-bleed scale, a ground chosen on purpose rather than white by omission, an accent used at scale, a display face with a voice, and motion that arrives as the visitor reads. Restraint means one strong idea committed to, never no idea.`,
     );
   else if (score === 2) warns.push(`The page is close to flat (visual world ${score}/5). One more committed idea, a real background or imagery at scale, would carry it.`);
+
+  /* The material count, at every audience. Real pages carry four or more image and video files; the
+     page this was written for carried none, and that single number separated it from every site
+     anyone calls good. Zero is a FAIL, because it is never a near miss. */
+  facts.push(`${d.realMedia} image or video files on the page`);
+  if (d.realMedia === 0 && d.scene === 0)
+    fail(
+      `There is nothing on this page to look at: no image or video file loads anywhere on it, and no canvas or video either. Measured on real pages at this width, every one anyone calls good carries four or more (a personal site 5, forsemus.org 5, linear.app 8, supabase.com 12, resend.com 10) and the flat page this check was written for carried zero. There are two ways to fix it and you need at least one. Ask the user what real material exists, in one short list, and say what each will become on the page: photographs of the place, the people, the work or the thing; a recording or screenshots of anything running; documents, scans or reports they wrote; a dataset; a map; partners who really are partners. Or, where there is genuinely nothing to photograph, take the page's art from the catalogue and run a background, scene, shader, dithered field, 3D piece or image treatment at the size of a screen, re-skinned to the page. This is not a rule about writing less: the good pages above run from 619 to 2258 words.`,
+    );
+  else if (d.realMedia === 0)
+    warns.push(`No image or video file loads on the page: its only visual is ${d.scene} canvas or video element. One real photograph, recording or document from the subject would do more than any effect. Ask the user what exists.`);
 
   if (audience === "b2c") {
     if (surface === "landing" && hero < 0.3) fail(`Nothing visual fills the first screen (the biggest image, canvas or scene covers ${Math.round(hero * 100)}% of it). A consumer page opens on a signature object or scene filling at least a third of the screen.`);
