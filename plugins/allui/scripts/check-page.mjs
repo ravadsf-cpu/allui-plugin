@@ -285,6 +285,125 @@ try {
   });
   facts.push(`biggest visual fills ${Math.round(hero * 100)}% of the first screen`);
 
+  /* The hero that reads as "words on the side, a small effect panel, and a pile of little captions".
+     It passed every earlier check: the scene covered 52% of the first screen, the copy was under the
+     word cap, and the page still had nothing to read, because "say less" had been met by cutting each
+     line's size rather than the number of lines, and "the biggest thing is something to look at" had
+     been met by shrinking the headline. Both are measurable, so measure them. */
+  const type = await desk.page.evaluate(() => {
+    const vw = innerWidth;
+    const vh = innerHeight;
+    const onFirstScreen = (e) => {
+      const r = e.getBoundingClientRect();
+      return r.top < vh && r.bottom > 0 && r.width > 0 && r.height > 0;
+    };
+    const h1 = document.querySelector("h1");
+    const h1Size = h1 ? parseFloat(getComputedStyle(h1).fontSize) : 0;
+
+    /* Is the first screen's main visual the GROUND under the type, or a band stacked above and below
+       it? Area alone cannot tell those apart: a 44svh strip running the full width covers half the
+       screen and is still a panel with the headline sitting outside it. So measure the two things that
+       separate a ground from a panel: does it reach the left and right edges and most of the height,
+       and does the headline actually sit on top of it. */
+    let scene = null;
+    let best = 0;
+    for (const e of document.querySelectorAll("canvas, video, img, svg, iframe, picture")) {
+      const r = e.getBoundingClientRect();
+      const w = Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0));
+      const hh = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
+      const area = (w * hh) / (vw * vh);
+      if (area > best) {
+        best = area;
+        scene = { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w, h: hh };
+      }
+    }
+    let bleed = null;
+    if (scene) {
+      const h1r = h1 ? h1.getBoundingClientRect() : null;
+      bleed = {
+        widthPct: Math.round((scene.w / vw) * 100),
+        heightPct: Math.round((scene.h / vh) * 100),
+        toEdges: scene.left <= 2 && scene.right >= vw - 2,
+        /* Do the headline's and the scene's rectangles overlap at all? */
+        underType: Boolean(
+          h1r &&
+            h1r.left < scene.right &&
+            h1r.right > scene.left &&
+            h1r.top < scene.bottom &&
+            h1r.bottom > scene.top,
+        ),
+      };
+    }
+    /* A run is an element that owns visible text of its own, outside the navigation, where small type
+       is ordinary. Counted once per element, so one paragraph is one run and not its word count. */
+    let small = 0;
+    const samples = [];
+    for (const e of document.querySelectorAll("body *")) {
+      if (e.closest("nav, header, [role=navigation], footer")) continue;
+      if (!onFirstScreen(e)) continue;
+      const own = [...e.childNodes]
+        .filter((n) => n.nodeType === 3)
+        .map((n) => n.textContent.trim())
+        .join(" ")
+        .trim();
+      if (own.length < 2) continue;
+      const size = parseFloat(getComputedStyle(e).fontSize);
+      if (size > 0 && size < 16) {
+        small += 1;
+        if (samples.length < 4) samples.push(`${Math.round(size)}px "${own.slice(0, 28)}"`);
+      }
+    }
+    return { h1Size: Math.round(h1Size), small, samples, bleed };
+  });
+  facts.push(
+    `h1 is ${type.h1Size}px at 1440`,
+    `${type.small} run(s) of text under 16px on the first screen`,
+    type.bleed
+      ? `hero visual ${type.bleed.widthPct}% wide and ${type.bleed.heightPct}% tall, ${type.bleed.toEdges ? "edge to edge" : "inset from the edges"}, headline ${type.bleed.underType ? "sits on it" : "sits outside it"}`
+      : "no hero visual found",
+  );
+  /* Only the BAND is a failure. A visual that runs the full width with the type stacked above and
+     below it is a strip with an effect in it. A visual holding one side while the type holds the other
+     is "split to the edge", which the bar asks for by name, so it is judged on width, not on overlap. */
+  if (surface === "landing" && type.bleed && !type.bleed.underType && type.bleed.widthPct >= 95) {
+    fail(
+      `The first screen's main visual is a band, not the ground: it is ${type.bleed.widthPct}% wide and ` +
+        `${type.bleed.heightPct}% tall, and the headline sits outside it entirely. Stacking a headline, then a ` +
+        `strip of scene, then some captions covers half the screen by area and still reads as type on a flat page ` +
+        `with an effect panel dropped into it, which is the single thing most often called vibe-coded about a hero. ` +
+        `Run the scene to all four edges of the first screen and set the headline on top of it at display scale.`,
+    );
+  } else if (
+    surface === "landing" &&
+    type.bleed &&
+    (!type.bleed.toEdges || type.bleed.heightPct < 70)
+  ) {
+    warns.push(
+      `The hero visual is ${type.bleed.widthPct}% wide and ${type.bleed.heightPct}% tall${type.bleed.toEdges ? "" : " and inset from the edges"}. A scene that is the ground runs to all four edges of the first screen.`,
+    );
+  }
+  if (surface === "landing" && type.h1Size > 0 && type.h1Size < 40) {
+    fail(
+      `The headline is ${type.h1Size}px at 1440, and a landing page's headline runs from 40px to over 200px. ` +
+        `A hero whose type has been shrunk so a visual can be "the biggest thing on the screen" is the failure ` +
+        `that rule exists to prevent, not the way to satisfy it: the scene is the ground, and the headline sits ` +
+        `on it at display scale. Set the scene full bleed behind and around the type, and put the headline back up.`,
+    );
+  }
+  if (type.small >= 4) {
+    fail(
+      `The first screen carries ${type.small} separate runs of text under 16px (${type.samples.join("; ")}). ` +
+        `That is copy fragmented into little labels, chips, counts and captions dotted around the visual, which is ` +
+        `what "say less" produces when it is read as a word count alone. Say less means fewer things to read, each ` +
+        `one larger. The first screen holds the headline at display scale, at most one supporting line, and the one ` +
+        `action, and nothing else on it is set below 16px.`,
+    );
+  } else if (type.small === 3) {
+    warns.push(
+      `Three runs of text under 16px on the first screen (${type.samples.join("; ")}). One more and the hero reads as a visual surrounded by little captions.`,
+    );
+  }
+
   /* The floor, for every audience: a page, not a document. Five axes, and a page that scores one or
      fewer has no visual world at all. A flat Econi build scored zero on all five; allui's own site and
      Linear score four. Scrolled once first, because motion that only runs on scroll counts. */
