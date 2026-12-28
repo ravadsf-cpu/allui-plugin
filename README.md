@@ -1,6 +1,6 @@
 # allui plugin for Claude
 
-Gives Claude access to every component in the [allui](https://allui.vercel.app) catalogue and tells it to build
+Gives Claude access to every component in the [allui](https://www.allui.app) catalogue and tells it to build
 UI and landing pages from them, keeping each component's licence credit.
 
 ## Two versions
@@ -12,7 +12,7 @@ Install one of them, not both.
 
 ## Install (Claude Code)
 
-Step-by-step instructions, with copy buttons, are at https://allui.vercel.app/connect.
+Step-by-step instructions, with copy buttons, are at https://www.allui.app/connect.
 
 ```
 /plugin marketplace add ravadsf-cpu/allui-plugin
@@ -27,7 +27,7 @@ claude plugin install allui --marketplace ravadsf-cpu/allui-plugin
 
 ## What you get
 
-- The `allui` connector (a remote MCP server at `https://allui.vercel.app/mcp`): `page_kit`, `search_components`, `get_component`, `list_categories`, `search_fonts` (a plain browser over 1,796 open-licence Google Fonts families; Claude chooses and pairs them) and `search_references` (measurements of thousands of real product sites: headline face, weight, size, tracking, alignment, theme, radius, motion; Claude looks at how widely real sites differ in the project's category before it decides, and never copies one).
+- The `allui` connector (a remote MCP server at `https://www.allui.app/mcp`): `page_kit`, `search_components`, `get_component`, `list_categories`, `search_fonts` (a plain browser over 1,796 open-licence Google Fonts families; Claude chooses and pairs them) and `search_references` (measurements of thousands of real product sites: headline face, weight, size, tracking, alignment, theme, radius, motion; Claude looks at how widely real sites differ in the project's category before it decides, and never copies one).
 - A skill, `use-allui`, that Claude loads on its own when something is to be designed.
 - **It does as much as you asked for, and asks when it is not sure.** You never have to say "use allui".
 
@@ -67,7 +67,7 @@ claude plugin install allui@allui-plugins
 
 ## Connector only (Claude.ai and the desktop app)
 
-Add `https://allui.vercel.app/mcp` as a custom connector at claude.ai/customize/connectors. No sign-in is needed.
+Add `https://www.allui.app/mcp` as a custom connector at claude.ai/customize/connectors. No sign-in is needed.
 
 ## Testing the hooks
 

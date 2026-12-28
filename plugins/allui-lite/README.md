@@ -1,6 +1,6 @@
 # allui lite
 
-Gives Claude access to the [allui](https://allui.vercel.app) component library, and nothing else.
+Gives Claude access to the [allui](https://www.allui.app) component library, and nothing else.
 
 - The same six tools as the full plugin: `search_components`, `get_component`, `page_kit`, `list_categories`, `search_fonts` and `search_references`.
 - No rules about how a page should look, how much it says or how it is built.
