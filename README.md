@@ -57,11 +57,12 @@ They are kept on allui's server, not in this repository. The plugin fetches them
 
 ## Updating
 
-Claude Code does not update plugins from other marketplaces by itself unless you turn that on (`/plugin`, Marketplaces, allui-plugins). Versions before 2.16 can replace an existing page, so please update:
+Claude Code does not update plugins from other marketplaces by itself unless you turn that on (`/plugin`, Marketplaces, allui-plugins). Versions before 2.16 can replace an existing page, and versions before 2.19 cannot update themselves, because this repository was replaced then. These three lines work from any version:
 
 ```
-claude plugin marketplace update allui-plugins
-claude plugin update allui@allui-plugins
+claude plugin marketplace remove allui-plugins
+claude plugin marketplace add ravadsf-cpu/allui-plugin
+claude plugin install allui@allui-plugins
 ```
 
 ## Connector only (Claude.ai and the desktop app)
