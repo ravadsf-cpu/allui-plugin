@@ -1,0 +1,17 @@
+{
+  "name": "allui",
+  "description": "Gives Claude the allui component catalogue and the rules to build rich, interactive landing pages and product UI from real, hand-checked components, and to improve a page you already have without rebuilding it (the full version)",
+  "version": "2.19.0",
+  "author": {
+    "name": "allui",
+    "url": "https://allui.vercel.app"
+  },
+  "homepage": "https://allui.vercel.app",
+  "keywords": [
+    "ui",
+    "components",
+    "landing-page",
+    "design",
+    "mcp"
+  ]
+}

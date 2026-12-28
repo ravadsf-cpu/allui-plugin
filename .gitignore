@@ -1,0 +1,3 @@
+# The instructions are fetched from the server and never belong in this repository.
+plugins/allui/guide/
+.DS_Store

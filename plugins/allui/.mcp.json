@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "allui": {
+      "type": "http",
+      "url": "https://allui.vercel.app/mcp"
+    }
+  }
+}
