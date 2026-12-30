@@ -207,3 +207,4 @@ reread() {
 
 . "$root/hooks/scope.sh"
 . "$root/hooks/guide.sh"
+. "$root/hooks/news.sh"

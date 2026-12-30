@@ -31,6 +31,30 @@ if [ "${#low}" -le 80 ] && ! printf '%s' "$low" | grep -q '^/'; then
     echo "allui is on again in this project. Tell the user so in one line. It stays quiet until something is about how the site looks, and it asks before it does anything."; exit 0
   fi
 fi
+# "update allui", said at any time, and "don't update allui"
+if [ "${#low}" -le 80 ] && printf '%s' "$low" | grep -qE '(^|[^a-z])(update|upgrade) (the |my )?allui( plugin)?( now| please)?[ .!]*$'; then
+  if printf '%s' "$low" | grep -qE "(don.{0,6}t|do not|never|not) "; then echo "Run bash '$root/scripts/update.sh' no, and tell the user in one line that this version will not be mentioned again."
+  else echo "The user wants the allui plugin itself updated, not a page. Run bash '$root/scripts/update.sh' and tell them what it says."; fi
+  exit 0
+fi
+# the private address of the components they saved, copied from allui.app/bookmarks
+if [ "${#low}" -le 80 ] && printf '%s' "$low" | grep -qE '(forget|drop|remove) (my |the )?(allui )?(bookmarks|saved components|list)' && case "$low" in *allui*) true ;; *) false ;; esac; then
+  rm -f "$keep/saved" "$guide/saved.txt"; echo "The components the user saved on allui are no longer used on this computer. Tell them so in one line."; exit 0
+fi
+link="$(saved_link "$prompt")"
+if [ -n "$link" ]; then
+  keep_saved "$link"; prompt="$(without_saved "$prompt")"
+  if [ "${#prompt}" -le 12 ]; then
+    n="$(saved_count)"
+    case "$n" in
+      gone) echo "That address no longer works. Tell the user in one line to copy the new one from https://www.allui.app/bookmarks." ;;
+      '') echo "The address is kept, but allui's server did not answer. Tell the user so in one line: the list is fetched the next time they ask for a page." ;;
+      *) echo "Kept: the user's $n saved allui component(s), listed in $guide/saved.txt. They are used from now on in every page and section designed on this computer. If a page is being built right now, open that file and use the ones that fit. Otherwise build nothing yet: tell the user in one or two lines that you have their list, and that \"forget my allui bookmarks\" removes it." ;;
+    esac
+    exit 0
+  fi
+  input="\"prompt\":\"$prompt\""; low="$(printf '%s' "$prompt" | tr 'A-Z' 'a-z')"
+fi
 named=0; case "$low" in *allui*) named=1 ;; esac
 if is_off "$cwd" && [ "$named" = 0 ]; then start_mode quiet "$cwd"; exit 0; fi
 
@@ -98,4 +122,6 @@ case "$want" in
   piece) piece_rules ;;
   *) page_rules ;;
 esac
+# said once a day at most, only when allui is at work anyway, and never again for a version they said no to
+case "$want" in quiet|maybe) ;; *) update_note ;; esac
 exit 0

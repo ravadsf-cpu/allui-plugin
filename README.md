@@ -40,6 +40,8 @@ claude plugin install allui --marketplace ravadsf-cpu/allui-plugin
   | The same, on a site people seem to use | Keeps it and improves it. It is rebuilt only if you say so in your own words |
 
   It takes a site to be in use when the project shows two or more signs: set up for publishing, user accounts, payments, analytics, a long history. It reads file names, dependencies and schemas, never `.env` files, and it cannot see how many people there are. Before any rebuild, the old page is kept on a git branch.
+- **It builds with what you saved.** Bookmark components at [allui.app](https://www.allui.app), copy the text on your [bookmarks page](https://www.allui.app/bookmarks) into Claude once, and Claude looks at your list first in every project on that computer. The address is kept in `~/.claude/allui/saved`. "Forget my allui bookmarks" removes it.
+- **It tells you when there is a newer version**, once a day at most and only while allui is already at work. Say yes and Claude updates it, ask how and it shows you, or say no and it does not mention that version again. "Update allui" does it at any time.
 - **"allui off"** keeps it quiet in a project until you say **"allui on"**.
 - `/allui:upgrade-page <page or folder>`: improves an existing page. It keeps the layout, words, fonts and colours, adds components in the three to seven places where they fit (a blank background, a phrase worth highlighting, a button, cards and images that do nothing under the pointer), and polishes.
 - `/allui:build-page <what the page is for>`: builds a whole page from the catalogue pieces that have a job on it (usually 4 to 12), on grounds with something in them and never on plain colour.
@@ -53,11 +55,11 @@ claude plugin install allui --marketplace ravadsf-cpu/allui-plugin
 
 ## Where the instructions are
 
-They are kept on allui's server, not in this repository. The plugin fetches them as plain text the first time they are needed and once a day after that, and keeps them in its own `guide` folder. No code is fetched, and nothing about you or your project is sent. If the server cannot be reached, Claude says so and works from the connector.
+They are kept on allui's server, not in this repository. The plugin fetches them as plain text the first time they are needed and once a day after that, and keeps them in its own `guide` folder. No code is fetched, and nothing about you or your project is sent. The newest version number is looked up the same way, up to four times a day. If the server cannot be reached, Claude says so and works from the connector.
 
 ## Updating
 
-Claude Code does not update plugins from other marketplaces by itself unless you turn that on (`/plugin`, Marketplaces, allui-plugins). Versions before 2.16 can replace an existing page, and versions before 2.19 cannot update themselves, because this repository was replaced then. These three lines work from any version:
+From 2.20 on, Claude tells you when there is a newer version, and "update allui" installs it. Claude Code does not update plugins from other marketplaces by itself unless you turn that on (`/plugin`, Marketplaces, allui-plugins). Versions before 2.16 can replace an existing page, and versions before 2.19 cannot update themselves, because this repository was replaced then. These three lines work from any version:
 
 ```
 claude plugin marketplace remove allui-plugins
@@ -71,7 +73,7 @@ Add `https://www.allui.app/mcp` as a custom connector at claude.ai/customize/con
 
 ## Testing the hooks
 
-`bash tests/hooks.test.sh` runs every hook over made-up sessions: each way of asking, each answer, and each order they can arrive in. `bash tests/page-check.test.sh` runs the render check on small pages with known faults. Both use a temporary folder and can run side by side.
+`bash tests/hooks.test.sh` runs every hook over made-up sessions: each way of asking, each answer, and each order they can arrive in. `bash tests/news.test.sh` does the same for the update question and saved components. `bash tests/page-check.test.sh` runs the render check on small pages with known faults. All three use a temporary folder and can run side by side.
 
 ## Terms
 

@@ -6,13 +6,15 @@ input="$(cat)"
 . "$(dirname "$0")/rules.sh"
 sid="$(field session_id)"; cwd="$(field cwd)"
 mode="$(get mode)"
+# whether to update the plugin is a question of its own, answered in any mode, and never an answer about the page
+said_all="${input##*\"answers\"}"; update_answer "$said_all"
 case "$mode" in ask|offer) ;; *) exit 0 ;; esac
 say() {
   printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"%s"}}\n' "$(printf '%s\n' "$1" | json | sed 's/\\n$//')"
   exit 0
 }
 # the answers come last, after the question and its options
-tail="${input##*\"answers\"}"
+tail="$(printf '%s' "$said_all" | sed -E "s/$UPDATE_ASKED *,? *//g")"
 typed() { printf '%s' "$tail" | grep -oE '": *"([^"\\]|\\.)*"' | head -1 | sed -E 's/^": *"//; s/"$//'; }
 case "$input" in
   *"Yes, use allui"*) # may allui help with this one thing?

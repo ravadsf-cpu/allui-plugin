@@ -35,7 +35,8 @@ NO_GUIDE="allui's instructions could not be loaded: its server did not answer. T
 tell() { # part
   load_guide
   [ -s "$guide/$1.txt" ] || { printf '%s\n' "$NO_GUIDE"; return; }
-  local t; t="$(cat "$guide/$1.txt")"
+  # a line for plugins from before 2.20, which could not look for a newer version themselves
+  local t; t="$(grep -v '^Older plugin: ' "$guide/$1.txt")"
   t="$(swap "$t" '{{rules}}' "$(rules_file)")"; t="$(swap "$t" '{{handin}}' "$(handin)")"
   t="$(swap "$t" '{{draw}}' "${drawtext:-}")"; swap "$t" '{{root}}' "$root"; echo
 }

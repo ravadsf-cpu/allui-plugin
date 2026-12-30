@@ -57,7 +57,7 @@ answered() { # yes, no or never
   case "$1" in
     no) echo "They would rather not use allui for this. Build it the normal way, in the site's own style, and do not bring allui up again for this request." ;;
     never) echo "allui is now off in this project. Build it the normal way. Tell the user in one line that \"allui on\" brings it back." ;;
-    yes) tell help ;;
+    yes) tell help; saved_note ;;
   esac
 }
 
@@ -68,9 +68,9 @@ chosen() { # rebuild or improve, cwd
     else echo "This project has no git history to go back to. Before you change anything, copy the files you will replace to a folder outside the source and tell the user where. Rebuild only the page they mean and leave the rest of the site working: its other pages, its sign-in, its data and its links."; fi
     echo "The user chose to rebuild from scratch. The new design replaces the old page and must be clearly different from it: new type, theme, layout and motif."
     page_rules
-  else tell improve; fi
+  else tell improve; saved_note; fi
 }
 
-page_rules() { tell page; }
+page_rules() { tell page; saved_note; }
 
-piece_rules() { tell piece; }
+piece_rules() { tell piece; saved_note; }
