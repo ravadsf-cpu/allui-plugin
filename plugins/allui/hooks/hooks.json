@@ -22,12 +22,12 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Write|Edit",
+        "matcher": "Write|Edit|MultiEdit|Bash",
         "hooks": [
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/scan-tells.sh\"",
-            "timeout": 15
+            "timeout": 30
           }
         ]
       },

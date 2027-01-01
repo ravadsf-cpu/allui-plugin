@@ -99,7 +99,7 @@ has "the mark excuses nothing else" "$(tells '.a{background:linear-gradient(#123
 
 # rebuild
 begin c; say 'upgrade my site' >/dev/null; o="$(answer 'Rebuild from scratch')"; valid rebuild "$o"; has rebuild "$o" "Standing orders"; ok rebuild rebuild "$(mode)"
-has "rebuild gate" "$(edit)" "of the 12 reading checks"; has "sent together is one attempt" "$(edit)" "deny"; has "still one" "$(edit)" "deny"; put deniedat 1; has "gate twice" "$(edit)" "deny"; put deniedat 1; ok "never locks" "" "$(edit)"
+has "rebuild gate" "$(edit)" "of the $(words use-allui | wc -w | tr -d " ") reading checks"; has "sent together is one attempt" "$(edit)" "deny"; has "still one" "$(edit)" "deny"; put deniedat 1; has "gate twice" "$(edit)" "deny"; put deniedat 1; ok "never locks" "" "$(edit)"
 used Edit '"file_path":"x.tsx"'; o="$(stop)"; valid stop "$o"; has "from-scratch checks" "$o" "It never looked at how real sites differ"; has "reading at the end" "$o" "read the rules to the end"
 stop >/dev/null; o="$(stop)"; valid review "$o"; has review "$o" "First open"; has review "$o" "use-allui.md again"
 o="$(stop)"; valid last "$o"; has "review without reading" "$o" "did not happen"; ok "then done" "" "$(stop)"
@@ -249,11 +249,75 @@ begin scan; say 'fix the login bug' >/dev/null; file "$P" >/dev/null; site "$T/s
 # the reading check is handed in by command, because what is said between tool calls may not be kept
 R="$here/plugins/allui/scripts/reading-check.sh"; notes=""; for x in $(words use-allui); do notes="$notes$x: changes the first screen
 "; done
-o="$(printf '%s' "$notes" | bash "$R" build)"; has "handed in" "$o" "complete: 12 of 12"
-o="$(printf '%s' "$notes" | grep -v anvil | bash "$R" build)"; has "one missing" "$o" "note: 8."; hasnt "one missing" "$o" anvil
-o="$(words use-allui | bash "$R" build)"; hasnt "words with no notes" "$o" "complete: 12"
+o="$(printf '%s' "$notes" | bash "$R" build)"; all="$(words use-allui | wc -w | tr -d " ")"; has "handed in" "$o" "complete: $all of $all"
+o="$(printf '%s' "$notes" | grep -v anvil | bash "$R" build)"; has "one missing" "$o" "note: $(words use-allui | tr " " "\n" | grep -n anvil | cut -d: -f1)."; hasnt "one missing" "$o" anvil
+o="$(words use-allui | bash "$R" build)"; hasnt "words with no notes" "$o" "complete: $all"
 o="$(for x in $(words upgrade-page); do echo "$x: keep the hero as is"; done | bash "$R" improve)"; has "improve" "$o" "4 of 4"
 begin a; say 'rebuild my site from scratch' >/dev/null; handed="$(words use-allui | tr -s " " "\n" | sed "s/$/: changes the hero\\\\n/" | tr -d "\n")"; log "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"bash x/reading-check.sh build <<EOF\\n${handed}EOF\"}}]}}"; has "stored as Claude Code stores it" "$(tail -1 "$tr")" "\nlantern:"; ok "counts as read" "" "$(edit)"
+
+# what the scan of a written file says, line by line, and the near misses it lets through
+src() { begin scan; rm -f "$dir/$sid.areas"; put mode new; f="$T/scan/$1"; mkdir -p "$(dirname "$f")"; printf '%s\n' "$2" > "$f"; file "$f"; }
+while IFS='|' read -r want text; do o="$(src part.tsx "$text")"; valid "$want" "$o"; has "scan: $text" "$o" "$want"; done <<'L'
+PLACEHOLDER LEAKAGE|<p>Jane Doe, head of bread</p>
+PLACEHOLDER LEAKAGE|<img src="https://picsum.photos/300" alt="" />
+PHOTOGRAPH LOADED FROM A STOCK SITE|<img src="https://images.unsplash.com/photo-1" alt="A loaf" />
+MORE WORDS THAT FIT ANY PRODUCT|<p>Transform your mornings</p>
+ERROR OR EMPTY WORDS|<p>Something went wrong</p>
+ERROR OR EMPTY WORDS|<h1>Oops, that page is gone</h1>
+TRANSITION ON EVERYTHING|<a className="transition-all duration-300" href="/rye">Rye</a>
+ZOOM BLOCKED|export const viewport = { width: "device-width", maximumScale: 1 };
+FULL HEIGHT IN vh|<main className="h-screen">
+GROUND FIXED|<div className="bg-fixed">
+WHOLE ICON SET|import * as Icons from "lucide-react";
+KEY THAT CHANGES|{loaves.map((l) => <li key={Math.random()}>{l}</li>)}
+SECRET IN THE SOURCE|const stripe = new Stripe("sk_live_abcdefghijklmnop");
+SECRET SENT TO THE BROWSER|const key = process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY;
+CLICKABLE ELEMENT|<div className="card" onClick={open}>Rye</div>
+FOCUS RING REMOVED|<input className="outline-none" aria-label="Town" />
+L
+while IFS= read -r text; do ok "scan lets through: $text" "" "$(src part.tsx "$text")"; done <<'L'
+<a className="transition-colors duration-150" href="/rye">Rye</a>
+<main className="min-h-screen">
+<main className="h-svh">
+<button className="outline-none focus-visible:ring-2">Order a loaf</button>
+<div aria-hidden onClick={close} className="fixed inset-0" />
+<div role="button" tabIndex={0} onKeyDown={key} onClick={open}>Rye</div>
+const viewport = { maximumScale: 10 };
+const key = process.env.STRIPE_SECRET_KEY;
+const url = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+<p>The acme of bread, and a transformation in the oven.</p>
+<li key={loaf.id}>{loaf.name}</li>
+import { Wheat } from "lucide-react";
+L
+
+# work with giveaways of its own is pointed at its part of the instructions, once, and only when it is Claude's
+while IFS='|' read -r want name text; do o="$(src "$name" "$text")"; valid "area $want" "$o"; has "area: $name" "$o" "tells-$want.md"; done <<'L'
+forms|order.tsx|<form onSubmit={send}>
+forms|app/login/page.tsx|export default function Page() { return null }
+app|app/dashboard/page.tsx|export default function Page() { return null }
+pricing|plans.tsx|<p>12 euros per month</p>
+server|app/api/orders/route.ts|export const runtime = "nodejs";
+email|mail.ts|import { Resend } from "resend";
+ai|sum.ts|import Anthropic from "@anthropic-ai/sdk";
+L
+ok "a plain section has no area" "" "$(src loaves.tsx '<section><h2>The dough rests all night</h2></section>')"
+o="$(src order.tsx '<form onSubmit={send}>')"; hasnt "a pointer is not a fault" "$o" '"decision"'; src order.tsx '<form onSubmit={send}>' >/dev/null; ok "pointed at once" "" "$(file "$T/scan/order.tsx")"
+o="$(src both.tsx '<form className="transition-all">')"; valid "both" "$o"; has "a fault and a pointer" "$o" '"decision":"block"'; has "a fault and a pointer" "$o" "tells-forms.md"
+site "$T/scan"; echo '<form action="/order"></form>' >> "$P"; begin scan; say 'make my site look better' >/dev/null; answer 'Improve this page' >/dev/null; ok "their form is theirs" "" "$(file "$P")"
+echo '<form action="/news"></form>' >> "$P"; has "a form Claude added" "$(file "$P")" "tells-forms.md"; used Edit '"file_path":"x.tsx"'
+has "never opened" "$(stop)" "tells-forms.md"; used Read "\"file_path\":\"$guide/tells-forms.md\""; hasnt "opened" "$(stop)" "tells-forms.md"
+begin a; say 'rebuild my site from scratch' >/dev/null; used Edit '"file_path":"x.tsx"'; has "before finishing a page" "$(stop)" "tells-ship.md"
+begin scan; say 'fix the login bug' >/dev/null; ok "nobody asked allui" "" "$(file "$P")"
+
+# files written from the shell are scanned like any other, once each, and not the ones a starter put there
+ran() { printf '{%s,"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"%s","description":"x"}}' "$(base)" "$1" | "$H/scan-tells.sh"; }
+site "$T/sh"; begin sh; say 'rebuild my site from scratch' >/dev/null; ok "what was there before is not new" "" "$(ran 'ls')"; sleep 0.05
+echo '<p className="animate-pulse">Open</p>' > "$T/sh/app/a.tsx"; echo '<form action="/x">' > "$T/sh/app/b.tsx"; echo '<p>Rye</p>' > "$T/sh/app/c.tsx"; mkdir -p "$T/sh/node_modules/x"; echo 'animate-ping' > "$T/sh/node_modules/x/y.js"
+o="$(ran "python3 write.py")"; valid "from the shell" "$o"; has "from the shell" "$o" "app/a.tsx"; has "from the shell" "$o" "PULSING"; has "its area" "$o" "tells-forms.md"; hasnt "a clean file" "$o" "c.tsx"; hasnt "a package" "$o" "y.js"
+ok "said once" "" "$(ran 'npm run build')"; sleep 0.05; echo '<p className="animate-pulse">Open</p>' > "$T/sh/app/d.tsx"; ok "a starter's files" "" "$(ran 'npx create-next-app .')"; ok "a starter's files, later" "" "$(ran 'ls')"
+sleep 0.05; for i in $(seq 1 18); do for k in 1 2 3 4; do echo "<p className=\"animate-pulse transition-all bg-gradient-to-r h-screen uppercase tracking-widest\">Row $k of a long file number $i, with words enough to fill a line</p>"; done > "$T/sh/app/m$i.tsx"; done; o="$(ran 'python3 many.py')"; valid "many files" "$o"; ok "under the limit" yes "$([ "${#o}" -lt 9800 ] && echo yes || echo "${#o}")"
+site "$T/shi"; begin shi; say 'make my site look better' >/dev/null; answer 'Improve this page' >/dev/null; ran ls >/dev/null; sleep 0.05; echo '<p className="animate-ping">New</p>' >> "$T/shi/app/page.tsx"; has "improving from the shell" "$(ran 'python3 x.py')" "PULSING"
+begin shi; say 'fix the login bug' >/dev/null; sleep 0.05; echo '<p className="animate-ping">Two</p>' >> "$T/shi/app/page.tsx"; ok "nobody asked allui, from the shell" "" "$(ran 'sed -i s/a/b/ app/page.tsx')"
 
 # writing from the shell is still writing, reading is not, and fetching a component starts the build
 while IFS='|' read -r want text; do begin a; say 'rebuild my site from scratch' >/dev/null; o="$(shell "$text")"; [ -n "$o" ] && got=stop || got=go; ok "shell: $text" "$want" "$got"; done <<'L'
@@ -265,7 +329,7 @@ go|cat components/hero.tsx 2>/dev/null; ls
 go|npm run build > /tmp/log.txt 2>&1
 go|grep -n x app/page.tsx > /tmp/out.txt
 L
-begin a; say 'rebuild my site from scratch' >/dev/null; has fetch "$(fetch)" "0 of the 12"; wrote "Reading check $(words use-allui)"; ok "fetch after reading" "" "$(fetch)"
+begin a; say 'rebuild my site from scratch' >/dev/null; has fetch "$(fetch)" "0 of the $(words use-allui | wc -w | tr -d " ")"; wrote "Reading check $(words use-allui)"; ok "fetch after reading" "" "$(fetch)"
 # an improvement made only from the shell is still checked at the end
 site "$T/n"; begin n; say 'upgrade my site' >/dev/null; answer 'Improve this page' >/dev/null; ok "only talked" "" "$(stop)"; echo '<p>a line added from the shell</p>' >> "$proj/app/page.tsx"; has "shell only" "$(stop)" "Not finished"
 
@@ -310,7 +374,7 @@ N = 25
 files = [f for f in sys.stdin.read().split("\0") if f and os.path.exists(os.path.join(here, f))]
 runs = lambda t: (lambda w: {" ".join(w[i:i+N]) for i in range(len(w)-N+1)})(t.split())
 parts = {os.path.basename(p): runs(open(p).read()) for p in glob.glob(guide + "/*.*")}
-assert len(parts) == 13, sorted(parts)
+assert len(parts) >= 20, sorted(parts)
 for f in files:
     have = runs(open(os.path.join(here, f), errors="ignore").read())
     for n, r in parts.items():

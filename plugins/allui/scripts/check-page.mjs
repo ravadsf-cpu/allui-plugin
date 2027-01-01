@@ -27,6 +27,11 @@
  * consumers is also checked for a big visual on the first screen and motion on
  * nearly every screen.
  *
+ * Every page is also read for the small giveaways of generated work (tells.mjs): a default tab title, a
+ * blank share card, identical icon cards, labels in spaced capitals, emoji for icons, stand-in names,
+ * fields without labels, no visible focus, stock accents and the like. A strong one fails by itself. A
+ * weak one is a warning, and four different weak ones on one page fail together.
+ *
  * With --improve it checks a page that was improved and not rebuilt. Only what
  * is broken fails (sideways scroll, errors, images and fonts that do not load,
  * text nobody can read, a column line that drifts, a tiny footer); everything about the design is a warning, because the
@@ -55,6 +60,7 @@ import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
+import { anchorTells, focusTells, networkTells, stillTells, stockAccent, tellLine, tellProbe } from "./tells.mjs";
 
 const args = process.argv.slice(2);
 const url = args.find((a) => /^https?:\/\//.test(a));
@@ -69,7 +75,7 @@ const out = flag("out", path.join(tmpdir(), "allui-check"));
    its landing page and be undesigned everywhere else. Additive: without --site nothing below changes. */
 const site = args.includes("--site");
 const improve = args.includes("--improve");
-const BROKEN = /scrolls sideways|logs errors|did not load|failed to load|cannot be read|column line drifts|footer is tiny|the mark never moved/;
+const BROKEN = /scrolls sideways|logs errors|did not load|failed to load|cannot be read|column line drifts|footer is tiny|the mark never moved|cut off|cut into the line above|stretched out of shape|hidden under the fixed bar|some words never appear|jumps while it loads/;
 const maxRoutes = Math.max(1, Math.min(24, parseInt(flag("max-routes", "12"), 10) || 12));
 if (!url) {
   console.log("ALLUI RENDER CHECK: UNAVAILABLE\n  usage: node check-page.mjs <url> [--audience b2b|b2c|cause] [--surface landing|app] [--site] [--max-routes 12] [--improve]");
@@ -263,7 +269,14 @@ const probe = (isPhone) => {
     if (ratio < 3) {
       el.setAttribute("data-allui-low", low.length);
       low.push({ item, name: `"${label(el)}"`, fg });
-    } else if (ratio < (large ? 3 : 4.5)) soft.push(item);
+    } else if (ratio < (large ? 3 : 4.5)) {
+      /* a step not reached yet, or a control switched off: faint is what it means */
+      let seen = 1;
+      for (let x = el; x; x = x.parentElement) seen *= parseFloat(getComputedStyle(x).opacity);
+      if (seen < 0.6 || el.closest(":disabled, [aria-disabled=true], [aria-hidden=true]")) continue;
+      el.setAttribute("data-allui-faint", soft.length);
+      soft.push({ item, name: `"${label(el)}"`, fg, floor: large ? 3 : 4.5 });
+    }
   }
   res.unreadable = low;
   res.faint = soft;
@@ -297,14 +310,14 @@ async function pixels(work, ...shotsIn) {
 /* The styles say what is behind a line of text only when its own ancestors paint it. A ground laid in a
    neighbouring layer (a shader, a masked picture, a fixed backdrop) is invisible to them, so every line
    about to be called unreadable is looked at once more: hide the words, photograph what is behind them. */
-async function confirmLow(page, low) {
+async function confirmLow(page, low, mark = "low") {
   const real = [];
-  for (const [i, { item, name, fg }] of low.entries()) {
+  for (const [i, { item, name, fg, floor = 3 }] of low.entries()) {
     if (i >= 12) {
       real.push(item);
       continue;
     }
-    const el = page.locator(`[data-allui-low="${i}"]`).first();
+    const el = page.locator(`[data-allui-${mark}="${i}"]`).first();
     try {
       await el.scrollIntoViewIfNeeded({ timeout: 1500 });
       await el.evaluate((e) => {
@@ -328,7 +341,7 @@ async function confirmLow(page, low) {
       const a = lum(fg.slice(0, 3).map((v, k) => v * fg[3] + bg[k] * (1 - fg[3]))) + 0.05;
       const b = lum(bg) + 0.05;
       const ratio = Math.max(a, b) / Math.min(a, b);
-      if (ratio < 3) real.push(`${name} ${ratio.toFixed(1)}:1`);
+      if (ratio < floor) real.push(`${name} ${ratio.toFixed(1)}:1`);
     } catch {
       real.push(item);
     }
@@ -499,6 +512,7 @@ const headerProbe = () => {
     toggle,
     overlaps,
     pinned: ["sticky", "fixed"].includes(getComputedStyle(bar).position),
+    height: Math.round(barRect.height),
   };
 };
 
@@ -778,17 +792,71 @@ const notFoundProbe = () => {
   return { text: text.slice(0, 240), chars: text.length, links: links.length, home, sheets: document.styleSheets.length, title: document.title };
 };
 
+/* The not-found pages that frameworks and hosts serve when nobody made one. */
+const DEFAULT_404 = [
+  [/this page could not be found/i, "the Next.js default 404"],
+  [/404: NOT_FOUND/i, "the Vercel default 404"],
+  [/DEPLOYMENT_NOT_FOUND|NOT_FOUND\b[\s\S]{0,80}\bID:/i, "a hosting platform's default 404"],
+  [/cannot (get|post|put|delete) \//i, "the Express default 404"],
+  [/the requested url was not found on this server/i, "the Apache default 404"],
+  [/nginx\/\d|<hr><center>nginx/i, "the nginx default 404"],
+  [/<address>Apache\//i, "the Apache default 404"],
+  [/the resource you are looking for has been removed/i, "the IIS default 404"],
+  [/did not match any routes|failed to load url/i, "a router or dev server default 404"],
+];
+
+/* Two things only the server can say: what a wrong address gets, and how much of the page is there before its
+   script runs. */
+async function serverTells(target) {
+  const strong = [];
+  const weak = [];
+  try {
+    const html = await (await fetch(target)).text();
+    const body = html.replace(/<(script|style|template|noscript|head)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ");
+    if (body.split(/\s+/).filter((w) => /\w{2}/.test(w)).length < 20)
+      weak.push({ id: "script-only", text: "The page is empty until its script runs, so search engines and link previews see nothing. Render the words on the server or at build time.", found: [] });
+    const lost = await fetch(new URL(`/allui-no-such-page-${Date.now().toString(36)}`, target));
+    const text = await lost.text();
+    const hit = DEFAULT_404.slice(0, 4).find(([re]) => re.test(text));
+    if (hit) strong.push({ id: "default-404", text: `A wrong address shows ${hit[1]}. Make a not-found page in the site's own look, with a way back.`, found: [] });
+  } catch {
+    /* the page opened in the browser; these two are extras */
+  }
+  return { strong, weak };
+}
+
 async function open(target, viewport, extra = {}) {
   const ctx = await browser.newContext({ viewport, ...extra });
   const page = await ctx.newPage();
   const errors = [];
   const bad = [];
+  const images = [];
+  const logs = [];
+  await ctx.addInitScript(() => {
+    window.__alluiShift = [];
+    try {
+      new PerformanceObserver((l) => {
+        for (const e of l.getEntries()) if (!e.hadRecentInput) window.__alluiShift.push({ by: e.value, what: e.sources?.map((x) => x.node).find((n) => n?.nodeType === 1)?.tagName?.toLowerCase() ?? "" });
+      }).observe({ type: "layout-shift", buffered: true });
+    } catch {
+      /* not measured in this browser */
+    }
+  });
+  page.on("console", (m) => m.type() === "log" && !/\[(HMR|Fast Refresh|vite)\]|React DevTools/i.test(m.text()) && logs.push(m.text()));
+  page.on("requestfinished", async (r) => {
+    if (r.resourceType() !== "image" || !/^https?:/.test(r.url())) return;
+    try {
+      images.push({ url: r.url(), bytes: (await r.sizes()).responseBodySize });
+    } catch {
+      /* the page was closed first */
+    }
+  });
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 90)));
   page.on("console", (m) => m.type() === "error" && !/favicon|Failed to load resource/.test(m.text()) && errors.push(m.text().slice(0, 90)));
   page.on("response", (r) => r.status() >= 400 && !/favicon/.test(r.url()) && bad.push(`${r.status()} ${r.url().slice(0, 70)}`));
   const response = await page.goto(target, { waitUntil: "load", timeout: 30000 });
   await page.waitForTimeout(2200);
-  return { ctx, page, errors, bad, status: response ? response.status() : null };
+  return { ctx, page, errors, bad, images, logs, headers: response ? response.headers() : {}, status: response ? response.status() : null };
 }
 
 /* One route, measured end to end: the phone pass, the desktop pass and the dark pass, with every gate
@@ -804,6 +872,17 @@ async function checkRoute(target, { sub = false, prefix = "", pageSurface = surf
   facts = [];
   shots = [];
   let found = {};
+  const strong = [];
+  const weak = [];
+  const tell = (t) => {
+    strong.push(...t.strong);
+    weak.push(...t.weak);
+    if (t.pieces?.length) pieces = t.pieces;
+  };
+  let pieces = [];
+  /* a year is not out of date in its first month */
+  const year = new Date(Date.now() - 31 * 864e5).getFullYear();
+  const landing = pageSurface === "landing";
   try {
     /* Phone, light: the layout, the sizes and the words. */
     const phone = await open(target, { width: 390, height: 844 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
@@ -828,6 +907,19 @@ async function checkRoute(target, { sub = false, prefix = "", pageSurface = surf
     if (m.smallTargets?.length) fail(`Tap targets under 44px on a phone: ${list(m.smallTargets, 5)}. Give each at least 44px of height and width.`);
     const errs = [...phone.errors, ...phone.bad];
     if (errs.length) fail(`The page logs errors or failed requests: ${list(errs, 4)}.`);
+    tell(await phone.page.evaluate(tellProbe, { phone: true, landing, year }));
+    if (landing && headerPhone?.pinned && headerPhone.height > 88) strong.push({ id: "tall-bar", text: `The header stays on screen and is ${headerPhone.height}px tall on a phone. Keep it near 60.`, found: [] });
+    /* The widths nobody looks at: small phones, tablets, and the sizes either side of 1440. */
+    const spills = [];
+    for (const w of [320, 360, 430, 768, 1024, 1280, 1920]) {
+      await phone.page.setViewportSize({ width: w, height: 844 });
+      await phone.page.waitForTimeout(260);
+      const by = await phone.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (by > 3) spills.push({ w, by });
+    }
+    const wide = spills.filter((x) => x.w !== 320 && m.overflow <= 0);
+    if (wide.length) fail(`The page scrolls sideways at ${wide.map((x) => `${x.w}px (${x.by}px too wide)`).join(", ")}. Look at it at those widths too.`);
+    else if (spills.length && m.overflow <= 0) weak.push({ id: "w320", text: `The page is ${spills[0].by}px too wide at 320px, the smallest phones and 400% zoom.`, found: [] });
     await phone.ctx.close();
 
     /* Desktop, light: first screen, pointer, scroll story, motion, and the shots to look at. */
@@ -1149,6 +1241,9 @@ async function checkRoute(target, { sub = false, prefix = "", pageSurface = surf
       }
       const { splits, footer } = await desk.page.evaluate(layoutProbe);
       const { off, soft, corners } = driftOf(splits);
+      const halves = [...new Set(splits.map((x) => x.at))];
+      if (halves.some((v, i) => halves[i + 1] === v + 1 && halves[i + 2] === v + 2))
+        weak.push({ id: "halves", text: "Three sections in a row are words on one side and a picture on the other. Lay one of them out another way: full width, a long list, or the picture crossing the join.", found: [] });
       if (splits.length) facts.push(`column lines at ${[...new Set(splits.map((x) => `${Math.round(((x.left + x.right) / 28.8))}%`))].join(", ")}`);
       if (off.length) {
         fail(
@@ -1212,7 +1307,20 @@ async function checkRoute(target, { sub = false, prefix = "", pageSurface = surf
         fail(`The page goes dead when the scrolling stops: ${of(ground.alive)} screens change at all with nobody touching them (still: ${still}). Pictures that only slide past on scroll are a slide show. ${live}`);
       else if (ground.alive < 0.4) warns.push(`${of(ground.alive)} screens are alive with nobody touching them. ${live}`);
     }
+    const shift = await desk.page.evaluate(() => window.__alluiShift ?? []);
+    const jumped = shift.reduce((n, x) => n + x.by, 0);
+    if (jumped > 0.25) fail(`The page jumps while it loads (layout shift ${jumped.toFixed(2)}, and 0.1 is the most a good page has): ${list([...new Set(shift.map((x) => x.what).filter(Boolean))], 4)}. Give pictures, films and late parts their size from the start, and fonts a fallback of the same width.`);
+    tell(await desk.page.evaluate(tellProbe, { phone: false, landing, year }));
+    if (landing && !site) tell(await serverTells(target));
+    tell(networkTells({ images: desk.images, headers: desk.headers, logs: desk.logs }));
+    if (!sub) {
+      strong.push(...(await desk.page.evaluate(anchorTells)));
+      strong.push(...(await focusTells(desk.page)));
+      await desk.page.evaluate(() => window.scrollTo(0, 0));
+    }
     const accent = await desk.page.evaluate(accentProbe);
+    const stock = stockAccent(accent.sample);
+    if (stock) (stock.strong ? strong : weak).push(stock);
     /* A page whose own ground is a strong colour has already spent its accent on the largest thing there is. */
     const colourGround = (ground?.strong ?? 0) >= 0.45;
     facts.push(
@@ -1360,7 +1468,8 @@ async function checkRoute(target, { sub = false, prefix = "", pageSurface = surf
     shots.unshift(top, full);
     if (d.unreadable.length) d.unreadable = await confirmLow(desk.page, d.unreadable);
     if (d.unreadable.length) fail(`Text that cannot be read against its ground (under 3:1): ${list(d.unreadable)}.`);
-    if (d.faint.length) warns.push(`Low contrast (under 4.5:1): ${list(d.faint)}.`);
+    if (d.faint.length) d.faint = await confirmLow(desk.page, d.faint, "faint");
+    if (d.faint.length) fail(`Text too faint to read with ease (under 4.5:1, or 3:1 for large type): ${list(d.faint)}.`);
     const deskErrs = [...desk.errors, ...desk.bad];
     if (deskErrs.length && !fails.some((f) => f.startsWith("The page logs"))) fail(`The page logs errors or failed requests: ${list(deskErrs, 4)}.`);
     await desk.ctx.close();
@@ -1375,6 +1484,31 @@ async function checkRoute(target, { sub = false, prefix = "", pageSurface = surf
     if (k.unreadable.length) fail(`In dark mode, text that cannot be read against its ground (under 3:1): ${list(k.unreadable)}.`);
     if (k.overflow > 0) fail(`The page scrolls sideways in dark mode (${k.overflow}px).`);
     await dark.ctx.close();
+
+    /* Less motion, asked for by the computer: everything shows and nothing loops. */
+    if (!sub) {
+      const calm = await open(target, { width: 1440, height: 900 }, { reducedMotion: "reduce" });
+      const tall = await calm.page.evaluate(() => document.documentElement.scrollHeight);
+      for (let y = 0; y < tall; y += 800) {
+        await calm.page.evaluate((v) => window.scrollTo(0, v), y);
+        await calm.page.waitForTimeout(120);
+      }
+      await calm.page.waitForTimeout(500);
+      strong.push(...(await calm.page.evaluate(stillTells)));
+      await calm.ctx.close();
+    }
+    /* seen at both widths is one thing to fix */
+    const once = new Map();
+    for (const t of strong) {
+      const id = t.id.replace("-phone", "");
+      once.set(id, once.has(id) ? { ...once.get(id), found: [...new Set([...once.get(id).found, ...(t.found ?? [])])] } : { ...t, found: t.found ?? [] });
+    }
+    for (const t of once.values()) fail(tellLine(t));
+    /* One or two weak ones are ordinary. Four different kinds are a page nobody looked at closely. */
+    const kinds = [...new Map(weak.map((t) => [t.id.replace("-phone", ""), t])).values()];
+    if (kinds.length >= 4) fail(`${kinds.length} small giveaways on one page, which together read as generated work. Fix them until three or fewer are left: ${kinds.map((t, i) => `(${i + 1}) ${tellLine(t)}`).join(" ")}`);
+    else for (const t of kinds) warns.push(tellLine(t));
+    facts.push(`${once.size} strong and ${kinds.length} weak giveaway(s)${pieces.length ? `, style not judged inside ${pieces.join(", ")}` : ""}`);
     /* The route's identity, handed back for the cross-route gates to compare. */
     found = {
       header: { desk: headerDesk, phone: headerPhone },
@@ -1517,18 +1651,7 @@ if (site) {
     here.facts.push(
       `answers ${nf.status}, ${seen404.chars} characters of text, ${seen404.links} link(s), ${seen404.sheets} stylesheet(s), header ${bar.found ? "present" : "missing"}, a way home ${seen404.home ? "yes" : "no"}`,
     );
-    const defaults = [
-      [/this page could not be found/i, "the Next.js default 404"],
-      [/404: NOT_FOUND/i, "the Vercel default 404"],
-      [/DEPLOYMENT_NOT_FOUND|NOT_FOUND\b[\s\S]{0,80}\bID:/i, "a hosting platform's default 404"],
-      [/cannot (get|post|put|delete) \//i, "the Express default 404"],
-      [/the requested url was not found on this server/i, "the Apache default 404"],
-      [/nginx\/\d|<hr><center>nginx/i, "the nginx default 404"],
-      [/<address>Apache\//i, "the Apache default 404"],
-      [/the resource you are looking for has been removed/i, "the IIS default 404"],
-      [/did not match any routes|failed to load url/i, "a router or dev server default 404"],
-    ];
-    const hit = defaults.find(([re]) => re.test(html) || re.test(seen404.text) || re.test(seen404.title));
+    const hit = DEFAULT_404.find(([re]) => re.test(html) || re.test(seen404.text) || re.test(seen404.title));
     if (hit)
       here.fails.push(
         `The page served for a route that does not exist is ${hit[1]} ("${seen404.text.slice(0, 90)}"). A framework default 404 on an ` +

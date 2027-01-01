@@ -1,0 +1,552 @@
+/*
+ * The small giveaways of a page nobody looked at closely, measured on the running page. Used by check-page.mjs.
+ *
+ * Two kinds come back. A strong one is a fault by itself: a button with no name, a default tab title, a row of
+ * identical icon cards. A weak one means little alone, because good pages have one or two; four different ones
+ * on the same page do not happen to a page somebody cared for, so check-page.mjs fails them as a group.
+ *
+ * A catalogue component keeps its own look. Put data-allui-piece="its-slug" on its outer element and nothing
+ * inside it is judged for style. What breaks a page for people (names, labels, focus, overflow) still counts.
+ */
+
+const short = (items, n = 3) => items.slice(0, n).join("; ") + (items.length > n ? `; and ${items.length - n} more` : "");
+
+/* Runs inside the page, after it has been scrolled through once. Never throws for one odd element. */
+export const tellProbe = ({ phone, landing, year }) => {
+  const strong = [];
+  const weak = [];
+  const out = { strong, weak, pieces: [] };
+  const say = (into, id, text, found = []) => into.push({ id, text, found: [...new Set(found)].slice(0, 12) });
+  const safe = (work) => {
+    try {
+      work();
+    } catch {
+      /* one measurement that cannot be made never costs the others */
+    }
+  };
+  const css = (e) => getComputedStyle(e);
+  const box = (e) => e.getBoundingClientRect();
+  const shown = (e) => {
+    const r = box(e);
+    if (r.width < 2 || r.height < 2) return false;
+    return typeof e.checkVisibility === "function" ? e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : css(e).visibility !== "hidden";
+  };
+  const words = (e) => (e.innerText || "").trim().replace(/\s+/g, " ");
+  const label = (e) => `"${(e.getAttribute("aria-label") || words(e) || e.getAttribute("placeholder") || e.tagName.toLowerCase()).slice(0, 36)}"`;
+  const all = (sel, root = document) => [...root.querySelectorAll(sel)];
+  const inPiece = (e) => Boolean(e.closest("[data-allui-piece]"));
+  /* The product shown at work has its own words and its own look: a chat demo may hold an emoji. */
+  const inDemo = (e) => Boolean(e.closest("[data-demo], [role=application], [aria-hidden=true], pre, code, samp, kbd, svg"));
+  const pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const rgb = (c) => {
+    pen.clearRect(0, 0, 1, 1);
+    pen.fillStyle = "#000";
+    pen.fillStyle = c;
+    pen.fillRect(0, 0, 1, 1);
+    return [...pen.getImageData(0, 0, 1, 1).data];
+  };
+  const main = document.querySelector("main") || document.body;
+  const headings = all("h1, h2, h3, h4", main).filter((e) => shown(e) && !e.closest("[aria-hidden=true]"));
+  out.pieces = [...new Set(all("[data-allui-piece]").map((e) => e.getAttribute("data-allui-piece")).filter(Boolean))];
+
+  /* Every run of visible text that is the page's own voice, with the element it sits in. */
+  const runs = [];
+  safe(() => {
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const on = walk.currentNode.parentElement;
+      const text = walk.currentNode.textContent.replace(/\s+/g, " ").trim();
+      if (!on || !text || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA)$/.test(on.tagName) || inDemo(on) || !shown(on)) continue;
+      runs.push({ text, on });
+    }
+  });
+  const quoted = (e) => Boolean(e.closest("blockquote, q, cite"));
+  const grep = (re, test = () => true) => runs.filter((r) => test(r.on) && re.test(r.text)).map((r) => `"${(r.text.match(re)?.[0] ?? r.text).trim().slice(0, 48)}"`);
+
+  /* ---- the document ---- */
+  if (!phone) {
+    safe(() => {
+      const title = document.title.trim();
+      if (!title || /^(vite( app)?|vite \+ \w+|react app|create next app|next\.?js( app)?|document|untitled( page)?|home|my app|index|lovable generated project|new project)$/i.test(title))
+        say(strong, "title", `The browser tab says ${title ? `"${title}"` : "nothing"}. Give the page a title of its own: what it is, then the name.`);
+      else if (title.length > 70) say(weak, "title-long", `The page title is ${title.length} characters, and search results cut it near 60.`);
+      if (!document.documentElement.lang) say(strong, "lang", 'The html element has no lang. Set it (lang="en", or the real language).');
+      const meta = (n) => document.querySelector(`meta[name="${n}"], meta[property="${n}"]`)?.getAttribute("content")?.trim() ?? "";
+      const view = meta("viewport");
+      if (!view) say(strong, "viewport", "There is no viewport meta tag, so phones show the desktop page shrunk.");
+      else if (/user-scalable\s*=\s*(no|0)|maximum-scale\s*=\s*1(\.0*)?\b/i.test(view)) say(strong, "zoom", `Zooming is blocked on phones (viewport "${view}"). Leave only width=device-width, initial-scale=1.`);
+      const about = meta("description");
+      if (!about || /^(lovable generated project|generated by create next app|web site created using create-react-app|vite \+ react)/i.test(about))
+        say(strong, "description", `The page has ${about ? "the framework's own" : "no"} meta description. Write one or two sentences for the person reading the search result.`);
+      const card = meta("og:image");
+      if (landing) {
+        if (!card) say(strong, "share-card", "Shared in a message or a post, this page shows a blank card: there is no og:image. Make a 1200 by 630 picture in the page's own look, with the title large, and set og:title and og:description with it.");
+        else if (!/^https?:/i.test(card)) say(strong, "share-card", `og:image is a relative address ("${card.slice(0, 50)}"), which nothing outside the site can open. Use the full address.`);
+        else if (/lovable\.dev|gpteng|bolt\.new|v0\.(dev|app)/i.test(card)) say(strong, "share-card", "og:image is the site builder's own picture. Use one of this page.");
+      }
+      const icon = all('link[rel~="icon"]').map((l) => l.getAttribute("href") || "");
+      if (icon.some((h) => /vite\.svg|next\.svg|vercel\.svg|react\.svg/i.test(h))) say(strong, "favicon", "The tab icon is the framework's own. Draw the site's mark, simple enough to read at 16px.");
+      const builder = all("script[src], img[src], link[href]").map((e) => e.getAttribute("src") || e.getAttribute("href") || "").filter((s) => /gpteng\.co|lovable-uploads|lovable-tagger/i.test(s));
+      if (builder.length || /edit with lovable|made with bolt|built with v0|made in framer/i.test(document.body.innerText)) say(strong, "builder", "The site builder's badge, scripts or upload paths are still in the page. Take them out.");
+      if (/noindex/i.test(meta("robots")) && landing) say(weak, "noindex", "The page tells search engines to stay away (robots noindex). Keep that only if it is meant.");
+    });
+
+    safe(() => {
+      const h1 = all("h1").filter((e) => shown(e) && !e.closest("[aria-hidden=true]"));
+      if (h1.length > 1) say(strong, "h1", `There are ${h1.length} h1 headings. A page has one; the others are h2.`, h1.map(label));
+      if (!document.querySelector("main, [role=main]")) say(strong, "main", "There is no main element, so a screen reader cannot jump to the content.");
+      const jumps = [];
+      let last = 0;
+      for (const h of headings) {
+        const level = Number(h.tagName[1]);
+        if (last && level > last + 1) jumps.push(`h${last} to h${level} at ${label(h)}`);
+        last = level;
+      }
+      if (jumps.length) say(weak, "heading-order", "Heading levels are skipped. Choose the level by structure and the size by style.", jumps);
+      const links = all("header a[href]").filter(shown);
+      if (links.length >= 3 && !document.querySelector("nav, [role=navigation]")) say(weak, "nav", "The header's links are not inside a nav element.");
+      const first = all("a[href], button, input, select, textarea").find((e) => e.tabIndex >= 0);
+      const skip = all('a[href^="#"]').slice(0, 3).some((a) => /skip|jump to|main content/i.test(a.textContent || ""));
+      if (first && links.length >= 3 && !skip) say(weak, "skip-link", "There is no skip link before the header, for people who move with the keyboard.");
+    });
+  }
+
+  /* ---- the words ---- */
+  if (!phone) {
+    safe(() => {
+      const hype = /\b(seamless(ly)?|effortless(ly)?|supercharg\w*|unleash\w*|empower(s|ed|ing)?|revolutioni[sz]\w*|game[- ]chang\w*|cutting[- ]edge|world[- ]class|best[- ]in[- ]class|state[- ]of[- ]the[- ]art|next[- ]level|to the next level|all[- ]in[- ]one (platform|solution|tool|workspace)|in today['’]s (fast|digital|modern|world|busy)[\w-]*|say goodbye to|whether you['’]re (an? |just )|elevate your|unlock (the|your)|everything you need to|take your \w+ to|designed to help you|(look|search) no further)/i;
+      const hit = grep(hype, (e) => !quoted(e) && !inPiece(e));
+      if (hit.length) say(strong, "hype", "Words that would fit any product. Say the one thing that is true only of this one, as a fact somebody could check.", hit);
+      const slogans = headings.filter((h) => {
+        const parts = words(h).split(/(?<=[.!])\s+/).filter(Boolean);
+        return parts.length >= 2 && parts.every((p) => /[.!]$/.test(p) && p.split(/\s+/).length <= 2);
+      });
+      if (slogans.length) say(strong, "slogan", "A heading made of little fragments with full stops. Write one sentence that claims something.", slogans.map(label));
+      const people = grep(/\b(John|Jane) (Doe|Smith)\b|\bAcme( (Inc|Corp|Co|Ltd))?\b|\bjohn@|\bfoo ?bar\b/i, (e) => !inPiece(e));
+      const hints = all("input[placeholder], textarea[placeholder]").filter((e) => shown(e) && /\b(john|jane)( |@|\.)(doe|smith|example)|acme/i.test(e.getAttribute("placeholder"))).map((e) => `"${e.getAttribute("placeholder")}"`);
+      if (people.length + hints.length) say(strong, "stand-ins", "Stand-in names are showing. Use the project's real ones, or an example that belongs to this subject.", [...people, ...hints]);
+      const raw = [
+        ...grep(/\*\*[^*\s][^*]{0,60}\*\*|^#{2,4} \w|\[[^\]]{2,40}\]\(https?:/),
+        ...grep(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/),
+        ...grep(/Invalid Date|\$NaN|\bnull\b(?= |$)(?<=^null)|%[sd]\b/),
+        ...grep(/(^|[^\d.,])1 (items|results|files|users|days|hours|minutes|people|comments|members|messages|projects|videos)\b/i),
+        ...grep(/\b[a-z]{3,}\(s\)/i),
+      ];
+      if (raw.length) say(strong, "raw-data", "Text the code never finished: markdown marks, machine dates, or a wrong plural.", raw);
+      const foot = all("footer, [role=contentinfo]").filter((e) => shown(e) && !e.closest("blockquote, figure, article")).pop();
+      const dated = foot && (foot.innerText.match(/(©|\(c\)|copyright)[^\n]{0,40}?((19|20)\d{2})([^\n]{0,6}((19|20)\d{2}))?/i) ?? null);
+      if (dated) {
+        const newest = Math.max(...(dated[0].match(/(19|20)\d{2}/g) ?? []).map(Number));
+        if (newest < year) say(strong, "old-year", `The footer's copyright says ${newest}, and it is ${new Date().getFullYear()}. Compute the year or leave it out.`);
+      }
+      const pictograph = /[\p{Emoji_Presentation}\u2728\u26A1\u2705\u274C\u2B50]|\p{Extended_Pictographic}\uFE0F/u;
+      const emoji = runs.filter((r) => pictograph.test(r.text) && !inPiece(r.on) && !quoted(r.on) && (r.on.closest("h1, h2, h3, h4, button, a, nav, label, summary") || r.on.closest("li, dt, td") || r.text.length <= 3));
+      if (emoji.length) say(strong, "emoji", "Emoji are doing an icon's job. Use one drawn icon set, or nothing.", emoji.map((r) => `"${r.text.slice(0, 30)}"`));
+      const marks = runs.filter((r) => /^[✓✔✗✘★☆✦✧➜➤●◆]$/.test(r.text) && !inPiece(r.on) && !r.on.closest("[role=img]"));
+      if (marks.length >= 3) say(weak, "glyph-icons", "Typed characters stand in for icons, so they change with every font. Draw them in the page's icon set.", marks.map((r) => `"${r.text}"`));
+      const straight = headings.filter((h) => !inPiece(h) && /\w'\w|(^|\s)["']\w|\w["'](\s|$|[.,])/.test(words(h)));
+      if (straight.length) say(weak, "straight-quotes", "Headings use typewriter quotes. Set the curly ones (’ “ ”).", straight.map(label));
+      const long = headings.filter((h) => /H[23]/.test(h.tagName) && words(h).split(/\s+/).filter((w) => /^[A-Za-z]{4,}/.test(w)).length >= 2 && words(h).split(/\s+/).length >= 3);
+      const capped = long.filter((h) => words(h).split(/\s+/).slice(1).filter((w) => /^[A-Za-z]{4,}/.test(w)).every((w) => /^[A-Z]/.test(w)) && css(h).textTransform !== "uppercase" && words(h) !== words(h).toUpperCase());
+      if (capped.length >= 2 && long.length - capped.length >= 2) say(weak, "two-cases", "Some headings Use Title Case and others use sentence case. Choose one.", capped.map(label));
+      const claims = grep(/\b(trusted|loved) by\b|\bas (seen|featured) (in|on)\b|\b\d{1,3}(,000|k|m)\+|\b99\.9+%|\bbank[- ](level|grade)|\bmilitary[- ]grade|\b(SOC ?2|HIPAA|GDPR|ISO ?27001)([- ](compliant|ready|certified))?\b|\bmost popular\b|\ball systems operational\b|\bcoming soon\b/i, (e) => !inPiece(e) && !quoted(e));
+      if (claims.length) say(weak, "claims", "Claims that are made up more often than not. Keep each only if the project holds the proof, and say where it comes from.", claims);
+      const kinds = { iso: /\b(19|20)\d{2}-\d{2}-\d{2}\b/, slashes: /\b\d{1,2}\/\d{1,2}\/(19|20)?\d{2}\b/, words: /\b(\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*|(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2})\b/ };
+      const used = Object.entries(kinds).filter(([, re]) => grep(re).length);
+      if (used.length >= 2) say(weak, "date-formats", "Dates are written in more than one way.", used.flatMap(([, re]) => grep(re).slice(0, 1)));
+    });
+  }
+
+  /* ---- what can be pressed, filled in and reached ---- */
+  safe(() => {
+    const named = (e) => {
+      const by = (e.getAttribute("aria-labelledby") || "").split(/\s+/).some((id) => id && document.getElementById(id)?.textContent.trim());
+      return Boolean(by || (e.getAttribute("aria-label") || "").trim() || (e.getAttribute("title") || "").trim() || (e.textContent || "").trim() || all("img[alt], svg title, [aria-label]", e).some((k) => (k.getAttribute("alt") || k.getAttribute("aria-label") || k.textContent || "").trim()));
+    };
+    const press = all('a[href], button, [role=button], [role=link], summary').filter((e) => shown(e) && !e.closest("[aria-hidden=true]"));
+    /* at both widths: the menu button is there only on a phone */
+    const nameless = press.filter((e) => !named(e));
+    if (nameless.length) say(strong, "nameless", "Buttons or links with a picture and no name, which a screen reader calls only \"button\". Give each an aria-label.", nameless.map((e) => `<${e.tagName.toLowerCase()} class="${String(e.className?.baseVal ?? e.className ?? "").slice(0, 30)}">`));
+    if (!phone) {
+      const nested = press.filter((e) => e.parentElement?.closest("a[href], button, [role=button]"));
+      if (nested.length) say(strong, "nested", "Something to press sits inside something else to press. Keep one target for each place.", nested.map(label));
+      const fake = all("[role=button]:not(button):not(a):not([tabindex]):not(input)").filter(shown);
+      if (fake.length) say(strong, "fake-button", "An element says it is a button and the keyboard cannot reach it. Use a real button.", fake.map(label));
+      if (all("[tabindex]").some((e) => e.tabIndex > 0)) say(strong, "tab-order", "A tabindex above 0 makes the keyboard jump about. Use the order of the page.");
+      const roots = all("a[href]").filter((a) => shown(a) && /^https?:\/\/(www\.)?(twitter|x|linkedin|github|instagram|facebook|youtube|tiktok|discord|threads)\.(com|net|gg)\/?$/i.test(a.href));
+      if (roots.length) say(strong, "empty-social", "Social links that open the network's own front page. Point them at the real account or take them out.", roots.map((a) => a.href));
+      const vague = all("a, button, input[type=submit]").filter((e) => shown(e) && !inDemo(e) && /^(submit|here|read more|click here|more info|ok|book a demo now!?|explore more)$/i.test((words(e) || e.value || "").trim()));
+      if (vague.length) say(strong, "vague-label", "Labels that do not say what happens. Use a verb and its object.", vague.map(label));
+      const acts = press.filter((e) => !inDemo(e) && !inPiece(e) && !e.closest("header, footer, nav") && words(e).length > 2);
+      const arrows = acts.filter((e) => /(→|->|➔|➜|↗)\s*$/.test(words(e)));
+      if (arrows.length >= 4 && arrows.length > acts.length * 0.6) say(weak, "arrows", "Nearly every button and link ends in an arrow. Keep it where the link really leads onward.", arrows.map(label));
+      const tiny = press.filter((e) => e.matches("button, a") && !inDemo(e) && !inPiece(e) && words(e).length > 2 && parseFloat(css(e).fontSize) < 13 && (css(e).backgroundColor !== "rgba(0, 0, 0, 0)" || parseFloat(css(e).borderTopWidth) > 0));
+      if (tiny.length) say(weak, "small-buttons", "Button labels under 13px.", tiny.map(label));
+      const plain = all("p a[href], li a[href], dd a[href]", main).filter((a) => {
+        const p = a.closest("p, li, dd");
+        if (!shown(a) || inPiece(a) || inDemo(a) || words(p).length < words(a).length + 30 || !["inline", "inline-block"].includes(css(a).display)) return false;
+        const s = css(a);
+        return s.textDecorationLine === "none" && parseFloat(s.borderBottomWidth) === 0 && s.backgroundImage === "none" && s.fontWeight === css(p).fontWeight && s.backgroundColor === "rgba(0, 0, 0, 0)";
+      });
+      if (plain.length) say(weak, "bare-links", "Links inside a sentence are told apart by colour alone. Underline them.", plain.map(label));
+    }
+    const fields = all("input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=image]):not([type=reset]), select, textarea").filter((e) => shown(e) && !e.closest("[aria-hidden=true]"));
+    const unlabelled = fields.filter((e) => !(e.labels?.length && [...e.labels].some((l) => l.textContent.trim())) && !(e.getAttribute("aria-label") || "").trim() && !(e.getAttribute("aria-labelledby") || "").trim() && !e.title);
+    if (!phone && unlabelled.length) say(strong, "no-label", "Fields with no label; a placeholder is gone as soon as somebody types. Add a visible label, or an aria-label on a search box.", unlabelled.map(label));
+    if (phone) {
+      const zooms = fields.filter((e) => !/^(range|checkbox|radio|color|file)$/.test(e.type) && parseFloat(css(e).fontSize) < 16);
+      if (zooms.length) say(strong, "field-zoom", "Fields under 16px: an iPhone zooms the whole page in when one is tapped. Set 16px.", zooms.map((e) => `${label(e)} ${css(e).fontSize}`));
+    } else {
+      const mail = fields.filter((e) => /e-?mail/i.test(`${e.name} ${e.id} ${e.placeholder} ${e.getAttribute("aria-label") || ""}`) && e.tagName === "INPUT" && e.type === "text");
+      const pass = fields.filter((e) => e.type === "password" && !/password/.test(e.autocomplete || ""));
+      if (mail.length + pass.length) say(weak, "field-types", "Email and password fields that phones and password managers cannot recognise. Set type=\"email\" and the right autocomplete.", [...mail, ...pass].map(label));
+      const mixed = fields.filter((e) => {
+        const b = e.parentElement?.querySelector("button, input[type=submit]");
+        if (!b || inPiece(e) || !shown(b) || Math.abs(box(b).top - box(e).top) > 6) return false;
+        const round = (x) => Math.min(parseFloat(css(x).borderTopLeftRadius) || 0, box(x).height / 2);
+        return css(e).borderTopWidth !== "0px" && Math.abs(round(e) - round(b)) > 8;
+      });
+      if (mixed.length) say(weak, "control-row", "A field and the button beside it have different corners.", mixed.map(label));
+    }
+  });
+
+  /* ---- pictures ---- */
+  if (!phone)
+    safe(() => {
+      const images = all("img").filter((i) => shown(i) && !i.closest("[aria-hidden=true]"));
+      const lazy = images.filter((i) => /^(image|photo|picture|img|icon|graphic|placeholder|banner|hero)[ _-]?\d*$|\.(png|jpe?g|webp|avif|svg|gif)$/i.test((i.getAttribute("alt") || "").trim()));
+      if (lazy.length) say(strong, "alt-words", "Pictures described as \"image\" or by their file name. Say what is in them, or use alt=\"\" if they only decorate.", lazy.map((i) => `"${i.alt}"`));
+      const from = (re) => all("img, source").map((i) => i.currentSrc || i.src || i.srcset || "").filter((s) => re.test(s)).map((s) => s.replace(/^https?:\/\//, "").slice(0, 40));
+      const fake = from(/pravatar\.cc|randomuser\.me|placehold\.co|via\.placeholder|placekitten|picsum\.photos|dummyimage|ui-avatars|dicebear|lovable-uploads/i);
+      if (fake.length) say(strong, "stock-stand-ins", "Pictures from a placeholder service. Use real ones, or design the place without a picture.", fake);
+      const hot = from(/images\.unsplash\.com|images\.pexels\.com|cdn\.pixabay\.com/i);
+      if (hot.length) say(weak, "hotlinks", "Photographs are loaded from a stock site's own server. Download the ones you use, size them and keep the credit.", hot);
+      const bent = images.filter((i) => {
+        if (!i.naturalWidth || css(i).objectFit !== "fill" || /\.svg|svg\+xml/i.test(i.currentSrc)) return false;
+        const r = { w: i.clientWidth, h: i.clientHeight };
+        return r.w * r.h > 8000 && Math.abs(r.w / r.h / (i.naturalWidth / i.naturalHeight) - 1) > 0.08;
+      });
+      if (bent.length) say(strong, "stretched", "Pictures are stretched out of shape. Use object-fit: cover, or the picture's own proportions.", bent.map((i) => `${(i.currentSrc || i.src).split("/").pop().slice(0, 30)} ${i.naturalWidth}x${i.naturalHeight} shown ${i.clientWidth}x${i.clientHeight}`));
+      const soft = images.filter((i) => i.naturalWidth && !/\.svg|svg\+xml/i.test(i.currentSrc) && !i.srcset && i.clientWidth * i.clientHeight > 40000 && css(i).imageRendering !== "pixelated" && Math.max(i.clientWidth / i.naturalWidth, 0) > 1.15 && css(i).objectFit !== "contain");
+      if (soft.length) say(weak, "blurry", "Pictures shown larger than they are, so they look soft.", soft.map((i) => `${(i.currentSrc || i.src).split("/").pop().slice(0, 30)} is ${i.naturalWidth}px wide, shown at ${i.clientWidth}px`));
+      const late = images.filter((i) => i.loading === "lazy" && box(i).top + scrollY < innerHeight * 0.8 && i.clientWidth * i.clientHeight > 60000);
+      if (late.length) say(weak, "lazy-first", "The picture on the first screen is set to load late. Load that one at once (fetchpriority high), and the ones below it lazily.", late.map((i) => (i.currentSrc || i.src).split("/").pop().slice(0, 30)));
+      const films = all("video").filter((v) => shown(v));
+      const loud = films.filter((v) => v.autoplay && (!v.muted || !v.playsInline));
+      if (loud.length) say(strong, "film", "A film starts by itself without muted and playsinline, so iPhones refuse to play it or open it full screen.");
+      if (films.some((v) => !v.poster && v.getBoundingClientRect().width > 300)) say(weak, "no-poster", "A film has no poster, so its place is empty until it loads.");
+    });
+
+  /* ---- how the page is put together ---- */
+  if (!phone && landing)
+    safe(() => {
+      /* A label above a title, in small spaced capitals: the one giveaway everybody knows. */
+      const before = (h) => {
+        let e = h;
+        for (let up = 0; up < 2; up++) {
+          if (e.previousElementSibling) return e.previousElementSibling;
+          e = e.parentElement;
+          if (!e || e === main) return null;
+        }
+        return null;
+      };
+      const small = headings
+        .filter((h) => /H[12]/.test(h.tagName) && !inPiece(h))
+        .map((h) => ({ h, e: before(h) }))
+        .filter(({ h, e }) => e && shown(e) && !e.querySelector("img, video, canvas, h1, h2, h3") && words(e).length > 1 && words(e).length <= 44 && parseFloat(css(e).fontSize) <= 16 && box(h).top - box(e).bottom >= -2 && box(h).top - box(e).bottom < 60 && Math.abs(box(h).left - box(e).left) < 700);
+      const deep = (e) => [e, ...e.querySelectorAll("*")].find((k) => [...k.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1)) || e;
+      const caps = small.filter(({ e }) => {
+        const s = css(deep(e));
+        const t = words(e);
+        return (s.textTransform === "uppercase" || (t === t.toUpperCase() && /[A-Z]{3}/.test(t))) && parseFloat(s.letterSpacing) > parseFloat(s.fontSize) * 0.03;
+      });
+      if (caps.length) say(strong, "eyebrow", "A small label in spaced capitals sits above a title. Fold what it says into the title, or drop it.", caps.map(({ e, h }) => `${label(e)} over ${label(h)}`));
+      else if (small.length >= 3 && small.length >= headings.filter((h) => h.tagName === "H2").length * 0.6) say(weak, "labels", "Nearly every section opens with the same small line above its heading. Vary how sections begin.", small.map(({ e }) => label(e)));
+
+      /* Three or more boxes of one size, each an icon, a few words and a line: interchangeable by construction. */
+      const rows = all("ul, ol, div, section", main).filter((e) => !inPiece(e) && !inDemo(e) && e.children.length >= 3 && e.children.length <= 12);
+      const alike = [];
+      const index = [];
+      for (const row of rows) {
+        const kids = [...row.children].filter(shown);
+        if (kids.length < 3) continue;
+        const [w, h] = [box(kids[0]).width, box(kids[0]).height];
+        if (w < 150 || h < 100 || h > 520 || kids.some((k) => Math.abs(box(k).width - w) > 3 || Math.abs(box(k).height - h) > 3)) continue;
+        if (Math.abs(box(kids[0]).top - box(kids[1]).top) > 4) continue;
+        const card = (k) => {
+          const title = k.querySelector("h3, h4, h5, strong, b");
+          const icons = all("svg, img", k).filter((i) => box(i).width <= 64 && box(i).width >= 12);
+          const big = all("img, video, canvas, svg, iframe, pre, table", k).some((i) => box(i).width * box(i).height > 9000);
+          const n = words(k).split(/\s+/).length;
+          return Boolean(title && !big && n >= 5 && n <= 55 && icons.length && icons[0].getBoundingClientRect().top <= title.getBoundingClientRect().top + 2 && box(icons[0]).bottom <= box(title).top + 6 && !k.querySelector("input, select, textarea, [role=slider]"));
+        };
+        if (!kids.every(card)) continue;
+        /* An index: each leads to a page of its own, and none is a box. Still the same shape, so it still counts a little. */
+        const to = new Set(kids.map((k) => (k.matches("a[href]") ? k : k.querySelector("a[href]"))?.href).filter((h) => h && h.split("#")[0] !== location.href.split("#")[0]));
+        const boxed = kids.some((k) => css(k).backgroundColor !== "rgba(0, 0, 0, 0)" || css(k).boxShadow !== "none" || parseFloat(css(k).borderLeftWidth) > 0);
+        (to.size === kids.length && !boxed ? index : alike).push(`${kids.length} of them from ${label(kids[0].querySelector("h3, h4, h5, strong, b"))}`);
+      }
+      if (alike.length) say(strong, "icon-cards", "A row of same-sized boxes, each an icon over a title over a line. Show the one that matters large, working, and say the rest in a sentence or a list.", alike);
+      if (index.length) say(weak, "icon-index", "A grid of links, each an icon over a title over a line. Show a piece of what is behind each one in place of the icon.", index);
+
+      const sections = all("section, main > div, main > article", main).filter((e) => shown(e) && box(e).height > 200 && !e.parentElement?.closest("section"));
+      if (sections.length >= 5) {
+        const pads = sections.map((e) => `${Math.round(parseFloat(css(e).paddingTop))}/${Math.round(parseFloat(css(e).paddingBottom))}`).filter((p) => p !== "0/0");
+        const top = pads.length ? Math.max(...[...new Set(pads)].map((p) => pads.filter((q) => q === p).length)) : 0;
+        if (top >= 5 && top >= sections.length * 0.8) say(weak, "one-rhythm", `${top} of ${sections.length} sections have exactly the same space above and below. Give the loud ones more and the quiet ones less.`);
+      }
+      const h2 = headings.filter((h) => h.tagName === "H2" && !inPiece(h));
+      const centred = h2.filter((h) => css(h).textAlign === "center");
+      if (h2.length >= 4 && centred.length >= h2.length * 0.8) say(weak, "all-centred", `${centred.length} of ${h2.length} section headings are centred. Set most of them on the page's left edge.`);
+      const lines = (e) => {
+        const r = document.createRange();
+        r.selectNodeContents(e);
+        const tops = [];
+        for (const q of r.getClientRects()) if (q.width > 1 && !tops.some((t) => Math.abs(t - q.top) < q.height * 0.5)) tops.push(q.top);
+        return tops.length;
+      };
+      const paras = all("p, li, dd", main).filter((e) => shown(e) && !inPiece(e) && !inDemo(e) && words(e).length > 110 && !e.querySelector("p, li, div"));
+      const middle = paras.filter((e) => css(e).textAlign === "center" && lines(e) >= 4);
+      if (middle.length) say(weak, "centred-prose", "Paragraphs of four lines or more are centred, which makes each line hard to find.", middle.map(label));
+      const wide = paras.filter((e) => lines(e) >= 2 && words(e).length / lines(e) > 92);
+      if (wide.length) say(strong, "long-lines", "Lines run past 90 characters. Set the text to about 65 (max-width: 65ch).", wide.map((e) => `${label(e)} ${Math.round(words(e).length / lines(e))} a line`));
+      const sizes = new Set(runs.filter((r) => !inPiece(r.on)).map((r) => Math.round(parseFloat(css(r.on).fontSize))));
+      if (sizes.size > 15) say(weak, "type-sizes", `${sizes.size} different text sizes on one page. Keep to a scale of five to seven.`, [[...sizes].sort((a, b) => a - b).join(", ") + "px"]);
+
+      const figures = all("dl, ul, div", main).filter((e) => !inPiece(e) && !inDemo(e) && e.children.length >= 3 && e.children.length <= 6);
+      const strip = figures.find((e) => !/[$€£¥]|\b(hours?|hrs?|minutes?|mins?|seconds?|secs?)\b/i.test(words(e)) && !e.closest("[role=timer], time") && [...e.children].every((k) => shown(k) && words(k).length < 70 && all("*", k).concat(k).some((n) => n.children.length === 0 && /^[<>~$€£]?\d[\d.,]*\s?(%|\+|k|m|b|x|ms|s)?\+?$/i.test((n.textContent || "").trim()) && parseFloat(css(n).fontSize) >= 28)));
+      if (strip) say(weak, "stat-strip", "A row of big numbers with little captions. One number with its source, set where it proves something, says more.", [label(strip)]);
+      const barred = all("*", main).filter((e) => {
+        if (!shown(e) || inPiece(e) || e.closest("blockquote")) return false;
+        const s = css(e);
+        return parseFloat(s.borderLeftWidth) >= 3 && s.borderLeftStyle === "solid" && parseFloat(s.borderRightWidth) <= 1 && parseFloat(s.borderTopLeftRadius) > 0 && (parseFloat(s.borderRightWidth) === 0 || s.borderLeftColor !== s.borderRightColor) && box(e).width > 120;
+      });
+      if (barred.length >= 2) say(strong, "side-bars", "Rounded boxes carry a thick coloured bar down the left edge. Remove the bar, or show the state it stands for in words.", barred.map(label));
+      const close = (a, b) => a[3] > 200 && b.every((v, i) => Math.abs(v - a[i]) <= 14);
+      const lights = all("div, span, i, li, circle").filter((e) => {
+        const r = box(e);
+        return r.width >= 6 && r.width <= 16 && Math.abs(r.width - r.height) < 1 && !inPiece(e) && close(rgb(e.tagName.toLowerCase() === "circle" ? css(e).fill : css(e).backgroundColor), [255, 95, 87]);
+      });
+      if (lights.length) say(weak, "window-dots", "A frame with red, yellow and green dots imitates a computer window. Show the product itself, with no costume.");
+      const deepBoxes = all("*", main).filter((e) => {
+        if (!shown(e) || inPiece(e) || inDemo(e) || box(e).width < 90 || box(e).height < 50 || !words(e)) return false;
+        const boxed = (x) => { const s = css(x); return parseFloat(s.borderTopLeftRadius) >= 4 && ((parseFloat(s.borderTopWidth) >= 1 && parseFloat(s.borderLeftWidth) >= 1) || s.boxShadow !== "none") && !x.matches("button, a, input, select, textarea"); };
+        if (!boxed(e)) return false;
+        let depth = 1;
+        for (let p = e.parentElement; p && p !== main; p = p.parentElement) if (boxed(p)) depth++;
+        return depth >= 3;
+      });
+      if (deepBoxes.length) say(weak, "boxes-in-boxes", "Boxes sit three deep inside boxes. Group with space and type, and keep one frame.", deepBoxes.map(label));
+      const radii = new Map();
+      for (const e of all("button, a, input, select, textarea, article, section, div, li, img, video", document.body)) {
+        if (!shown(e) || inPiece(e) || inDemo(e)) continue;
+        const r = Math.round(parseFloat(css(e).borderTopLeftRadius));
+        const painted = css(e).backgroundColor !== "rgba(0, 0, 0, 0)" || parseFloat(css(e).borderTopWidth) > 0 || /IMG|VIDEO/.test(e.tagName);
+        if (r > 0 && painted && r < Math.min(box(e).width, box(e).height) / 2 - 1 && !css(e).borderTopLeftRadius.includes("%")) radii.set(r, (radii.get(r) ?? 0) + 1);
+      }
+      if (radii.size > 5) say(weak, "many-corners", `${radii.size} different corner sizes. Use one for controls and one for panels.`, [[...radii.keys()].sort((a, b) => a - b).join(", ") + "px"]);
+    });
+
+  /* ---- colour ---- */
+  if (!phone)
+    safe(() => {
+      const s = css(document.body);
+      const ground = s.backgroundColor === "rgba(0, 0, 0, 0)" ? css(document.documentElement).backgroundColor : s.backgroundColor;
+      if (ground === "rgb(0, 0, 0)" && s.color === "rgb(255, 255, 255)") say(weak, "pure-black", "Pure white on pure black, which shimmers. Use a near black and an off white from the palette.");
+      const d = rgb(ground);
+      const isDark = d[3] > 200 && (d[0] + d[1] + d[2]) / 3 < 70;
+      const has = [document.documentElement, document.body].some((e) => /dark/.test(css(e).colorScheme)) || /dark/.test(document.querySelector('meta[name="color-scheme"]')?.content || "");
+      if (isDark && !has) say(weak, "color-scheme", "A dark page whose scrollbars and form controls are still light. Set color-scheme: dark.");
+    });
+
+  /* ---- motion: a round dot that throbs for ever ---- */
+  if (!phone)
+    safe(() => {
+      const throbs = document.getAnimations().filter((a) => {
+        const e = a.effect?.target;
+        if (!e || a.playState !== "running" || a.effect.getComputedTiming().iterations !== Infinity || inPiece(e) || !shown(e)) return false;
+        const r = box(e);
+        if (r.width > 22 || r.height > 22) return false;
+        const round = a.effect.pseudoElement || parseFloat(css(e).borderTopLeftRadius) >= r.width / 2 - 1 || css(e).borderTopLeftRadius.includes("%");
+        const frames = a.effect.getKeyframes();
+        const swell = frames.some((f) => f.opacity !== undefined || /scale/.test(f.transform || "") || f.scale !== undefined || f.boxShadow !== undefined) && !frames.some((f) => /translate/.test(f.transform || ""));
+        return round && swell && !e.closest("canvas, svg");
+      });
+      if (throbs.length) say(strong, "pulse", "A dot pulses for ever. A still dot, or a word, says the same thing.", throbs.map((a) => label(a.effect.target.parentElement || a.effect.target)));
+    });
+
+  /* ---- the shape of the words, at both widths ---- */
+  safe(() => {
+    const last = [];
+    const tall = [];
+    const cut = [];
+    for (const h of headings.filter((x) => /H[12]/.test(x.tagName) && !inPiece(x) && !x.querySelector("img, svg, canvas, video"))) {
+      if (words(h).split(" ").length < 4) continue;
+      const walk = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
+      const rows = [];
+      while (walk.nextNode()) {
+        const n = walk.currentNode;
+        for (const m of n.textContent.matchAll(/\S+/g)) {
+          const r = document.createRange();
+          r.setStart(n, m.index);
+          r.setEnd(n, m.index + m[0].length);
+          const q = r.getBoundingClientRect();
+          if (!q.width) continue;
+          const row = rows.find((x) => Math.abs(x.y - (q.top + q.height / 2)) < q.height * 0.6);
+          if (row) (row.n++, (row.right = Math.max(row.right, q.right)), (row.left = Math.min(row.left, q.left)));
+          else rows.push({ y: q.top + q.height / 2, n: 1, left: q.left, right: q.right });
+        }
+      }
+      rows.sort((a, b) => a.y - b.y);
+      const end = rows.at(-1);
+      const widest = Math.max(0, ...rows.map((r) => r.right - r.left));
+      if (rows.length >= 2 && end.n === 1 && end.right - end.left < widest * 0.3) last.push(label(h));
+      if (phone && rows.length > 5) tall.push(`${label(h)} ${rows.length} lines`);
+    }
+    if (last.length) say(weak, phone ? "orphans-phone" : "orphans", "A heading leaves one short word alone on its last line. Use text-wrap: balance, or join the last two words.", last);
+    if (tall.length) say(weak, "tall-headline", "A heading runs past five lines on a phone. Cut words or size.", tall);
+    for (const e of all("h1, h2, h3, h4, p, li, dd, button, a, td, th, label", main)) {
+      if (!shown(e) || inPiece(e) || inDemo(e) || !words(e) || e.querySelector("h1, h2, h3, p, li, img, video, canvas, [aria-hidden=true]")) continue;
+      const s = css(e);
+      if (!/hidden|clip/.test(s.overflowY) || s.webkitLineClamp !== "none" || [...e.children].some((k) => css(k).transform !== "none" || css(k).position === "absolute")) continue;
+      if (e.scrollHeight - e.clientHeight > parseFloat(s.fontSize) * 0.7) cut.push(label(e));
+    }
+    if (cut.length) say(strong, phone ? "cut-words-phone" : "cut-words", `Words are cut off${phone ? " on a phone" : ""} by a box of a fixed height. Let it grow with what it holds.`, cut);
+  });
+
+  /* A marked word's own box painted over the tails of the line above it. Measured letter by letter. */
+  safe(() => {
+    const over = [];
+    for (const mark of all("h1 *, h2 *, h3 *, p *", main)) {
+      const s = css(mark);
+      if (s.display !== "inline" || s.mixBlendMode !== "normal" || !words(mark) || rgb(s.backgroundColor)[3] < 200 || !shown(mark) || inPiece(mark) || inDemo(mark)) continue;
+      const block = mark.closest("h1, h2, h3, p");
+      const plates = [...mark.getClientRects()].filter((r) => r.width > 2);
+      const walk = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+      let hit = "";
+      while (!hit && walk.nextNode() && !mark.contains(walk.currentNode)) {
+        const n = walk.currentNode;
+        const f = css(n.parentElement);
+        pen.font = `${f.fontStyle} ${f.fontWeight} ${f.fontSize} ${f.fontFamily}`;
+        for (let i = 0; !hit && i < Math.min(n.length, 300); i++) {
+          if (!n.data[i].trim()) continue;
+          const r = document.createRange();
+          r.setStart(n, i);
+          r.setEnd(n, i + 1);
+          const q = r.getBoundingClientRect();
+          const m = pen.measureText(n.data[i]);
+          const foot = q.top + m.fontBoundingBoxAscent + m.actualBoundingBoxDescent;
+          const deep = Math.max(2, parseFloat(f.fontSize) * 0.05);
+          if (plates.some((b) => b.top > q.top + q.height * 0.3 && foot - b.top > deep && Math.min(b.right, q.right) - Math.max(b.left, q.left) > q.width * 0.3)) hit = n.data[i];
+        }
+      }
+      if (hit) over.push(`${label(mark)} covers the "${hit}" above it`);
+    }
+    if (over.length) say(strong, phone ? "covered-words-phone" : "covered-words", `The coloured box behind a word is cut into the line above${phone ? " on a phone" : ""}, so letters lose their tails. Give the heading more line height, or make the box shorter than the line.`, over);
+  });
+  return out;
+};
+
+/* Does the keyboard's place show? Tabs through the first controls and compares each with itself unfocused. */
+export async function focusTells(page) {
+  await page.evaluate(() => { scrollTo(0, 0); document.activeElement?.blur?.(); });
+  const look = () =>
+    page.evaluate(() => {
+      const e = document.activeElement;
+      if (!e || e === document.body) return null;
+      const paint = (x, pseudo) => { const s = getComputedStyle(x, pseudo); return [s.outlineStyle === "none" ? "" : `${s.outlineWidth}${s.outlineColor}`, s.boxShadow, s.backgroundColor, s.borderTopColor, s.borderBottomColor, s.borderTopWidth, s.textDecorationLine, s.color, s.opacity, s.transform].join("|"); };
+      const near = (x) => [paint(x), paint(x, "::before"), paint(x, "::after"), x.parentElement ? paint(x.parentElement) : "", ...[...x.children].slice(0, 4).map((k) => paint(k))].join("~");
+      const r = e.getBoundingClientRect();
+      const focused = near(e);
+      window.__alluiTab = window.__alluiTab || [];
+      window.__alluiTab.push({ e, focused, name: (e.getAttribute("aria-label") || e.innerText || e.tagName).trim().replace(/\s+/g, " ").slice(0, 30), seen: r.width > 1 && r.height > 1 });
+      return true;
+    });
+  for (let i = 0; i < 16; i++) {
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(160);
+    if (!(await look())) break;
+  }
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await page.waitForTimeout(350);
+  const { all, bare, fields } = await page.evaluate(() => {
+    const paint = (x, pseudo) => { const s = getComputedStyle(x, pseudo); return [s.outlineStyle === "none" ? "" : `${s.outlineWidth}${s.outlineColor}`, s.boxShadow, s.backgroundColor, s.borderTopColor, s.borderBottomColor, s.borderTopWidth, s.textDecorationLine, s.color, s.opacity, s.transform].join("|"); };
+    const near = (x) => [paint(x), paint(x, "::before"), paint(x, "::after"), x.parentElement ? paint(x.parentElement) : "", ...[...x.children].slice(0, 4).map((k) => paint(k))].join("~");
+    const tabs = (window.__alluiTab || []).filter((t) => t.seen && t.e.isConnected);
+    const bare = tabs.filter((t) => near(t.e) === t.focused);
+    return { all: tabs.length, bare: bare.map((t) => `"${t.name}"`), fields: bare.filter((t) => t.e.matches("input, select, textarea")).map((t) => `"${t.e.placeholder || t.e.name || t.name}"`) };
+  });
+  if (fields.length && bare.length < Math.max(2, all * 0.5))
+    return [{ id: "focus", text: "A field looks the same whether or not it is the one being typed in. Give it a clear focus-visible ring.", found: fields }];
+  return all >= 2 && bare.length >= Math.max(2, all * 0.5)
+    ? [{ id: "focus", text: "Moving with the Tab key shows nothing: these look the same focused and not. Give every control a clear focus-visible ring.", found: bare }]
+    : [];
+}
+
+/* A link in the header that jumps down the page, and lands with the title under the bar. */
+export const anchorTells = async () => {
+  const bar = [...document.querySelectorAll("header, nav")].find((e) => /sticky|fixed/.test(getComputedStyle(e).position) && e.getBoundingClientRect().width > innerWidth * 0.5);
+  const hidden = [];
+  if (bar)
+    for (const a of [...document.querySelectorAll('header a[href*="#"], nav a[href*="#"]')].slice(0, 6)) {
+      const u = new URL(a.href, location.href);
+      const target = u.pathname === location.pathname && u.hash.length > 1 && document.getElementById(decodeURIComponent(u.hash.slice(1)));
+      if (!target) continue;
+      target.scrollIntoView({ behavior: "instant", block: "start" });
+      await new Promise((done) => setTimeout(done, 260));
+      const b = bar.getBoundingClientRect();
+      const title = /^H[1-6]$/.test(target.tagName) ? target : target.querySelector("h1, h2, h3");
+      const t = title?.getBoundingClientRect();
+      if (t && b.bottom > 4 && b.top < 4 && t.top < b.bottom - 6 && t.bottom > 0) hidden.push(`"${title.innerText.trim().replace(/\s+/g, " ").slice(0, 36)}"`);
+    }
+  scrollTo({ top: 0, behavior: "instant" });
+  return hidden.length ? [{ id: "under-bar", text: "Header links land with the title hidden under the fixed bar. Set scroll-padding-top on html to the bar's height.", found: [...new Set(hidden)] }] : [];
+};
+
+/* With reduced motion asked for: nothing loops by itself, and every word is there to read. */
+export const stillTells = () => {
+  const loops = document.getAnimations().filter((a) => a.playState === "running" && a.effect?.getComputedTiming().iterations === Infinity && a.effect.target?.getBoundingClientRect().width > 0);
+  const films = [...document.querySelectorAll("video")].filter((v) => !v.paused && v.getBoundingClientRect().width > 0);
+  const main = document.querySelector("main") || document.body;
+  const gone = [...main.querySelectorAll("h1, h2, h3, p")].filter((e) => {
+    if (!e.innerText?.trim() || e.closest("[aria-hidden=true], [hidden], dialog, details, [role=tabpanel], [inert]") || e.getBoundingClientRect().height < 4) return false;
+    let o = 1;
+    for (let x = e; x && x !== document.body; x = x.parentElement) { o *= parseFloat(getComputedStyle(x).opacity); if (getComputedStyle(x).position === "absolute" || x.getBoundingClientRect().height < 4) return false; /* a closed answer, or one of several laid on each other */ }
+    return o < 0.1;
+  });
+  const res = [];
+  if (loops.length || films.length)
+    res.push({ id: "still", text: "Somebody who asked their computer for less motion still gets it. Under prefers-reduced-motion stop every loop, and rest films on their poster.", found: [...new Set([...loops.map((a) => a.animationName || "an animation"), ...films.map(() => "a playing film")])].slice(0, 6) });
+  if (gone.length) res.push({ id: "still-hidden", text: "Under reduced motion some words never appear: they wait for an animation that does not run.", found: gone.map((e) => `"${e.innerText.trim().slice(0, 32)}"`).slice(0, 6) });
+  return res;
+};
+
+/* The framework's stock colours, as a browser paints them (Tailwind 3 and 4, steps 500 and 600). */
+const STOCK = {
+  "indigo or violet": [[99, 102, 241], [79, 70, 229], [139, 92, 246], [124, 58, 237], [168, 85, 247], [147, 51, 234], [97, 95, 255], [79, 57, 246], [142, 81, 255], [127, 34, 254], [173, 70, 255], [152, 16, 250]],
+  "Tailwind": [[59, 130, 246], [37, 99, 235], [43, 127, 255], [21, 93, 252], [16, 185, 129], [5, 150, 105], [0, 188, 125], [0, 153, 102], [14, 165, 233], [2, 132, 199], [0, 166, 244], [0, 132, 209], [244, 63, 94], [225, 29, 72], [255, 32, 86], [236, 0, 63], [20, 184, 166], [13, 148, 136], [0, 187, 167], [0, 150, 137], [6, 182, 212], [0, 184, 219], [249, 115, 22], [255, 105, 0], [234, 88, 12], [245, 73, 0]],
+};
+export function stockAccent(sample) {
+  const c = (sample?.match(/\d+/g) || []).map(Number);
+  const is = (list) => c.length === 3 && list.some((k) => k.every((v, i) => Math.abs(v - c[i]) <= 3));
+  if (is(STOCK["indigo or violet"])) return { strong: true, id: "stock-accent", text: `The accent is the framework's stock indigo or violet (${sample}), the most recognised sign of a generated page. Take a colour from the subject.`, found: [] };
+  if (is(STOCK.Tailwind)) return { strong: false, id: "stock-accent", text: `The accent is a stock Tailwind colour, unchanged (${sample}). Tune it to the subject.`, found: [] };
+  return null;
+}
+
+/* Files and answers, seen from the network rather than the page. */
+export function networkTells({ images, headers, logs }) {
+  const strong = [];
+  const weak = [];
+  const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
+  const name = (u) => u.split("?")[0].split("/").pop().slice(0, 34);
+  const huge = images.filter((i) => i.bytes > 2.5 * 1048576);
+  const big = images.filter((i) => i.bytes > 700 * 1024 && i.bytes <= 2.5 * 1048576);
+  if (huge.length) strong.push({ id: "huge-pictures", text: "Pictures far too heavy to load on a phone. Save them at the size they are shown, as AVIF or WebP.", found: huge.map((i) => `${name(i.url)} ${mb(i.bytes)}`) });
+  else if (big.length) weak.push({ id: "heavy-pictures", text: "Heavy pictures. Most can be under 200 KB as AVIF or WebP at the size they are shown.", found: big.map((i) => `${name(i.url)} ${mb(i.bytes)}`) });
+  if (/express|next\.js|php/i.test(headers["x-powered-by"] ?? "")) weak.push({ id: "powered-by", text: `Every answer announces what the site is built with (x-powered-by: ${headers["x-powered-by"]}). Turn it off (poweredByHeader: false in Next.js).`, found: [] });
+  if (logs.length) weak.push({ id: "console", text: "The browser's console shows leftover log lines.", found: logs.map((l) => `"${l.slice(0, 40)}"`) });
+  return { strong, weak };
+}
+
+export const tellLine = (t) => `${t.text}${t.found?.length ? ` Here: ${short(t.found)}.` : ""}`;

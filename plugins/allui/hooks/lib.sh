@@ -205,6 +205,15 @@ reread() {
   tail -n "+$(( $1 + 1 ))" "$transcript" 2>/dev/null | grep '"type":"assistant"' | grep '"name":"Read"' | grep -F "guide/$(basename "$f")" | grep -qv '"limit"'
 }
 
+# The parts of the instructions for kinds of work this request went into, and that were never opened.
+unopened() { # names to ask for as well
+  local a mine; mine="$(since | grep '"type":"assistant"' | grep -oE 'guide/tells-[a-z]+\.md|tells-[a-z]+\.md' | sort -u)"
+  for a in $(cat "$dir/$sid.areas" 2>/dev/null) "$@"; do
+    [ -s "$guide/tells-$a.md" ] || continue
+    printf '%s' "$mine" | grep -q "tells-$a\.md" || printf ' %s' "$guide/tells-$a.md"
+  done
+}
+
 . "$root/hooks/scope.sh"
 . "$root/hooks/guide.sh"
 . "$root/hooks/news.sh"

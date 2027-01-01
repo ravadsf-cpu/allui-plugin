@@ -48,6 +48,8 @@ if [ "$mode" = improve ]; then
   [ "$1" -ge "$2" ] || missing="${missing} You have not shown that you read the rules for improving to the end ($1 of $2 reading checks). Open $(rules_file) with Read, from first line to last, hand in its reading check by running: $(handin), and correct whatever it changes."
   gone="$(lost "$cwd0")"
   [ -z "$gone" ] || missing="${missing} The user asked you to improve this page, and it has been rewritten.${gone} Bring that back (from git, or from what you read before you edited). You may lay out a stiff section again, but its words, pictures, fonts, colours, place in the order and address stay. If the user asked for the parts that changed, say which."
+  parts="$(unopened)"
+  [ -z "$parts" ] || missing="${missing} You worked on something that has giveaways of its own and never opened the part of the instructions for it. Open each with Read and correct what you wrote by it:$parts."
   [ "$(count '__get_component"')" -ge 1 ] || missing="${missing} No allui component was added. Go down the page, find the places where one fits (a blank background, a phrase worth highlighting, the main button, cards or images that do nothing under the pointer) and add the few that will be noticed most, dressed in the page's own colours and fonts."
   [ "$(count '(npm|pnpm|yarn|bun)( run)? build|next build|vite build|astro build|check-page.mjs')" -ge 1 ] || missing="${missing} It was never built. Run the build, fix what it reports, then start it."
   verdict="$(printf '%s\n' "$mine" | grep '"tool_result"' | verdict_of)"
@@ -126,6 +128,8 @@ missing=""
 if [ "$kind" = "page" ]; then
   set -- $(unread)
   [ "$1" -ge "$2" ] || missing="${missing} You have not shown that you read the rules to the end ($1 of $2 reading checks handed in). Open $(rules_file) with Read, from the first line to the last, every page of it, hand in the reading check by running: $(handin), and fix whatever the parts you had missed ask for."
+  parts="$(unopened ship)"
+  [ -z "$parts" ] || missing="${missing} These parts of the instructions are for work this page has in it, and you never opened them. Open each with Read and correct what you built by it:$parts."
 fi
 blocks_now="$(cat "$dir/$sid.blocks" 2>/dev/null || echo 0)"
 case "$blocks_now" in ''|*[!0-9]*) blocks_now=0 ;; esac

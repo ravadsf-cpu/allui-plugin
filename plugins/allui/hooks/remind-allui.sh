@@ -108,7 +108,7 @@ fi
 # every new request is checked afresh: a long session must not carry "already blocked", "already
 # reviewed" or "already read" over from the last one
 mkdir -p "$dir"
-rm -f "$dir/$sid".{blocks,review,rebuild,fonts,before,asked,read,denied,edits,again,last,deniedat,declined,kit}
+rm -f "$dir/$sid".{blocks,review,rebuild,fonts,before,asked,read,denied,edits,again,last,deniedat,declined,kit,areas,scanned}
 put from "$(num "$( [ -r "$transcript" ] && wc -l < "$transcript" | tr -d ' ')")"
 start_mode "$mode" "$cwd"
 
